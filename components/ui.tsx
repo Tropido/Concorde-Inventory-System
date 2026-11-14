@@ -1,10 +1,11 @@
 import { useTranslations } from "next-intl";
 import {
   ArrowRightLeft, Bluetooth, ClipboardCheck, ImageIcon, Inbox, ListChecks, MapPin, PackageCheck, PackageMinus,
-  PackagePlus, Plus, RefreshCw, Scissors, Truck, Undo2, WifiOff,
+  PackagePlus, Plus, RefreshCw, Ruler, Scissors, TagIcon, Trash2, Truck, Undo2, WifiOff, Wrench,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Grade, Tag, Tone } from "@/lib/data";
+import type { Database } from "@/lib/supabase/database.types";
 
 export const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -423,7 +424,7 @@ export function FamilyNode({
 
 /* ---------- Timeline item: icon by movement kind ---------- */
 
-export type MoveKind = "receive" | "put_away" | "move" | "pick" | "dispatch" | "return" | "inspect" | "cut" | "count";
+export type MoveKind = Database["public"]["Enums"]["movement_kind"] | "inspect";
 const MOVE_ICON: Record<MoveKind, typeof Inbox> = {
   receive: PackagePlus,
   put_away: PackageCheck,
@@ -431,9 +432,14 @@ const MOVE_ICON: Record<MoveKind, typeof Inbox> = {
   pick: PackageMinus,
   dispatch: Truck,
   return: Undo2,
-  inspect: ClipboardCheck,
+  consume: Ruler,
   cut: Scissors,
-  count: ListChecks,
+  service_out: Wrench,
+  service_in: Wrench,
+  write_off: Trash2,
+  relabel: TagIcon,
+  count_adjust: ListChecks,
+  inspect: ClipboardCheck,
 };
 
 export function TimelineItem({

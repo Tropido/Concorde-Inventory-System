@@ -16,6 +16,11 @@ Read docs/BLUEPRINT.md (product rules, data model, roadmap) and docs/DESIGN.md (
 
 ## Commands
 
-`npm run dev` · `npm run typecheck` · `npm test` · `npm run db:push` · `npm run db:seed` · `npm run user:create -- --email … --password … --name … --role …`
+`npm run dev` · `npm run typecheck` · `npm test` · `npm run db:push` · `npm run db:types` (after every migration) · `npm run db:seed` · `npm run db:query -- "select …"` · `npm run user:create -- --email … --password … --name … --role …`
+
+## Status
+
+Live on Supabase: login and roles, unit page, rack view (put-away by drag or button), floor map, phone scan → put-away (camera, gun, typed code), worker home greeting and reception count, QR links `/i/<code>`.
+Still sample data from lib/data.ts: dashboard, materials, event detail and report, review queue, pick list, phone inspection, cut wizard (Phases 2–4).
 
 Supabase CLI is pinned to v2 (`supabase@2.119.0`): v3 targets the local stack by default.

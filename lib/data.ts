@@ -5,12 +5,12 @@ export type Grade = "A" | "B" | "C" | "D" | "E" | "F";
 export type Tone = "green" | "amber" | "red" | "blue" | "neutral";
 export type Tag =
   | "burnt" | "scratched" | "chipped" | "cracked" | "shattered" | "stained"
-  | "torn" | "wobbly" | "dented" | "missingPart" | "waterDamage" | "needsCleaning";
+  | "torn" | "wobbly" | "dented" | "missing_part" | "water_damage" | "needs_cleaning";
 
 export const GRADES: Grade[] = ["A", "B", "C", "D", "E", "F"];
 export const TAGS: Tag[] = [
   "burnt", "scratched", "chipped", "cracked", "shattered", "stained",
-  "torn", "wobbly", "dented", "missingPart", "waterDamage", "needsCleaning",
+  "torn", "wobbly", "dented", "missing_part", "water_damage", "needs_cleaning",
 ];
 
 /** Item type names are stored per language; French is the fallback. */
@@ -70,14 +70,6 @@ export const MIRROR = {
   tags: ["cracked", "chipped"] as Tag[],
   value: 480,
   home: "C-R02-L1-S2",
-};
-
-/** What a scan resolves to on the phone. Refused units say where to take a good one instead. */
-export const SCANS: Record<string, { item: Name; grade: Grade; slot?: string; refused?: "provisional"; instead?: { slot: string; count: number } }> = {
-  "CE-CHR-000415": { item: ITEMS.napoleon, grade: "B", slot: "A-R03-L2-S4" },
-  "CE-CHR-000902": { item: ITEMS.chiavari, grade: "A", slot: "A-R03-L3-S3" },
-  "CE-CHR-000377": { item: ITEMS.napoleon, grade: "D", refused: "provisional", instead: { slot: "A-R03-L2-S4", count: 18 } },
-  "CE-MIR-000198": { item: ITEMS.mirror, grade: "E", refused: "provisional", instead: { slot: "C-R02-L1-S2", count: 3 } },
 };
 
 /** Formats numbers with Western digits and a thin space for thousands, in every locale. */

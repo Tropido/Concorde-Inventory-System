@@ -1,17 +1,27 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ArrowRight, ScanLine, X } from "lucide-react";
-import { Link } from "@/i18n/routing";
+import { Link, redirect } from "@/i18n/routing";
 import { ScanFeedback } from "@/components/scanner";
 import { UnitCard } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { SCANS, nameIn } from "@/lib/data";
+import { nameIn } from "@/lib/data";
+import { shortLoc } from "@/lib/format";
+import { unitByCode } from "@/lib/queries";
+import { verdict } from "@/lib/scan";
+import { createClient } from "@/lib/supabase/server";
+
+// Where a refused unit goes instead of a shelf.
+const INSTEAD = { provisional: "LOC-INSPECTION", notRentable: "LOC-WORKSHOP" } as const;
 
 export default async function ScanRefused({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ code?: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const { code = "CE-CHR-000377" } = await searchParams;
-  const s = SCANS[code];
+  const { code = "" } = await searchParams;
+  const unit = code ? await unitByCode(await createClient(), code) : null;
+  const why = unit ? verdict(unit) : "unknown";
+  if (why === "ok") return redirect({ href: `/w/scan/ok?code=${code}`, locale });
   const t = await getTranslations("worker.scan");
+  const instead = why === "provisional" || why === "notRentable" ? INSTEAD[why] : null;
 
   return (
     <div className="flex flex-1 flex-col bg-grade-e-fg text-white">
@@ -22,22 +32,28 @@ export default async function ScanRefused({ params, searchParams }: { params: Pr
           <X className="size-14 [stroke-width:2.75]" aria-hidden />
         </span>
         <h2 className="mt-4 text-[28px] leading-9 font-bold">{t("refusedHeadline")}</h2>
-        <p className="mt-1 text-[17px] font-semibold">{s ? t("reasonProvisional", { grade: s.grade }) : t("reasonUnknown")}</p>
-        <p className="mt-1 text-white/80">{s ? t("reasonProvisionalHint") : t("reasonUnknownHint")}</p>
+        <p className="mt-1 text-[17px] font-semibold">{t(`reason.${why}`, { grade: unit?.grade ?? "" })}</p>
+        <p className="mt-1 text-white/80">{t(`reasonHint.${why}`)}</p>
       </div>
-      {s ? (
-        <UnitCard className="mx-4 mt-6" name={nameIn(s.item, locale)} code={code} grade={s.grade} provisional location={t("inspectionLoc")} />
+      {unit ? (
+        <UnitCard
+          className="mx-4 mt-6"
+          name={unit.item_type ? nameIn({ fr: unit.item_type.name_fr, ar: unit.item_type.name_ar ?? undefined }, locale) : unit.code}
+          code={unit.code}
+          grade={unit.grade}
+          provisional={unit.grade_provisional}
+          location={unit.location ? shortLoc(unit.location.code) : "—"}
+        />
       ) : (
-        <div className="code mx-4 mt-6 rounded-mcard bg-white/12 p-4 text-center text-[18px]">{code}</div>
+        code && <div className="code mx-4 mt-6 rounded-mcard bg-white/12 p-4 text-center text-[18px]">{code}</div>
       )}
-      {s?.instead && (
+      {instead && (
         <div className="mx-4 mt-3 rounded-mcard bg-white/12 p-4">
           <div className="text-[12px] font-semibold tracking-[0.06em] text-white/75 uppercase">{t("instead")}</div>
           <div className="mt-1 flex items-center gap-2">
             <ArrowRight className="size-5 rtl:-scale-x-100" aria-hidden />
-            <span className="code text-[24px] leading-8 font-bold">{s.instead.slot}</span>
+            <span className="code text-[24px] leading-8 font-bold">{shortLoc(instead)}</span>
           </div>
-          <div className="text-white/80">{t("insteadCount", { n: s.instead.count })}</div>
         </div>
       )}
       <div className="mt-auto p-4">

@@ -8,15 +8,23 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test lib/*.test.ts"
+    "test": "node --test lib/*.test.ts",
+    "db:push": "node --env-file=.env.local scripts/db.mjs db push --yes",
+    "db:seed": "node --env-file=.env.local scripts/db.mjs db push --include-seed --yes",
+    "db:query": "node --env-file=.env.local scripts/db.mjs db query",
+    "user:create": "node --env-file=.env.local scripts/create-user.mjs",
+    "db:types": "node --env-file=.env.local scripts/db.mjs gen types typescript --schema public > lib/supabase/database.types.ts"
   },
   "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.117.2",
     "lucide-react": "^0.468.0",
     "next": "15.5.28",
     "next-intl": "^4.3.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",
@@ -24,6 +32,7 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "supabase": "2.119.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.7.2"
   },

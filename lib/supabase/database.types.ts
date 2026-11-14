@@ -1,0 +1,354 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "public": {
+          Tables: {
+            "app_user": {
+                  Row: {
+                    "active": boolean,"created_at": string,"full_name": string,"id": string,"language": string,"phone": string | null,"role": Database["public"]['Enums']["app_role"]
+                  }
+                  Insert: {
+                    "active"?: boolean,"created_at"?: string,"full_name": string,"id": string,"language"?: string,"phone"?: string | null,"role"?: Database["public"]['Enums']["app_role"]
+                  }
+                  Update: {
+                    "active"?: boolean,"created_at"?: string,"full_name"?: string,"id"?: string,"language"?: string,"phone"?: string | null,"role"?: Database["public"]['Enums']["app_role"]
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"audit_log": {
+                  Row: {
+                    "action": string,"after": Json | null,"at": string,"before": Json | null,"id": number,"row_id": string,"table_name": string,"user_id": string | null
+                  }
+                  Insert: {
+                    "action": string,"after"?: Json | null,"at"?: string,"before"?: Json | null,"id"?: never,"row_id": string,"table_name": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "action"?: string,"after"?: Json | null,"at"?: string,"before"?: Json | null,"id"?: never,"row_id"?: string,"table_name"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"inspection": {
+                  Row: {
+                    "client_time": string | null,"created_at": string,"damage_tags": (Database["public"]['Enums']["damage_tag"])[],"grade_after": Database["public"]['Enums']["grade"],"grade_before": Database["public"]['Enums']["grade"],"grade_reviewed": Database["public"]['Enums']["grade"] | null,"id": string,"inspector_id": string | null,"note": string | null,"photos": (string)[],"review_status": Database["public"]['Enums']["review_status"],"reviewed_at": string | null,"reviewer_id": string | null,"unit_id": string
+                  }
+                  Insert: {
+                    "client_time"?: string | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"grade_after": Database["public"]['Enums']["grade"],"grade_before": Database["public"]['Enums']["grade"],"grade_reviewed"?: Database["public"]['Enums']["grade"] | null,"id"?: string,"inspector_id"?: string | null,"note"?: string | null,"photos"?: (string)[],"review_status"?: Database["public"]['Enums']["review_status"],"reviewed_at"?: string | null,"reviewer_id"?: string | null,"unit_id": string
+                  }
+                  Update: {
+                    "client_time"?: string | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"grade_after"?: Database["public"]['Enums']["grade"],"grade_before"?: Database["public"]['Enums']["grade"],"grade_reviewed"?: Database["public"]['Enums']["grade"] | null,"id"?: string,"inspector_id"?: string | null,"note"?: string | null,"photos"?: (string)[],"review_status"?: Database["public"]['Enums']["review_status"],"reviewed_at"?: string | null,"reviewer_id"?: string | null,"unit_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inspection_inspector_id_fkey"
+      columns: ["inspector_id"]
+isOneToOne: false
+      referencedRelation: "app_user"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inspection_reviewer_id_fkey"
+      columns: ["reviewer_id"]
+isOneToOne: false
+      referencedRelation: "app_user"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inspection_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "unit"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"item_category": {
+                  Row: {
+                    "code_prefix": string,"created_at": string,"id": string,"last_number": number,"name_ar": string | null,"name_en": string | null,"name_fr": string
+                  }
+                  Insert: {
+                    "code_prefix": string,"created_at"?: string,"id"?: string,"last_number"?: number,"name_ar"?: string | null,"name_en"?: string | null,"name_fr": string
+                  }
+                  Update: {
+                    "code_prefix"?: string,"created_at"?: string,"id"?: string,"last_number"?: number,"name_ar"?: string | null,"name_en"?: string | null,"name_fr"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"item_type": {
+                  Row: {
+                    "buffer_days_after": number,"buffer_days_before": number,"category_id": string,"consumable": boolean,"created_at": string,"home_location_id": string | null,"id": string,"length_mm": number | null,"low_stock_threshold": number | null,"name_ar": string | null,"name_en": string | null,"name_fr": string,"public_ref": string | null,"repair_cost_tnd": number,"replacement_value_tnd": number,"thickness_mm": number | null,"tracking_mode": Database["public"]['Enums']["tracking_mode"],"uom": string,"width_mm": number | null
+                  }
+                  Insert: {
+                    "buffer_days_after"?: number,"buffer_days_before"?: number,"category_id": string,"consumable"?: boolean,"created_at"?: string,"home_location_id"?: string | null,"id"?: string,"length_mm"?: number | null,"low_stock_threshold"?: number | null,"name_ar"?: string | null,"name_en"?: string | null,"name_fr": string,"public_ref"?: string | null,"repair_cost_tnd"?: number,"replacement_value_tnd"?: number,"thickness_mm"?: number | null,"tracking_mode"?: Database["public"]['Enums']["tracking_mode"],"uom"?: string,"width_mm"?: number | null
+                  }
+                  Update: {
+                    "buffer_days_after"?: number,"buffer_days_before"?: number,"category_id"?: string,"consumable"?: boolean,"created_at"?: string,"home_location_id"?: string | null,"id"?: string,"length_mm"?: number | null,"low_stock_threshold"?: number | null,"name_ar"?: string | null,"name_en"?: string | null,"name_fr"?: string,"public_ref"?: string | null,"repair_cost_tnd"?: number,"replacement_value_tnd"?: number,"thickness_mm"?: number | null,"tracking_mode"?: Database["public"]['Enums']["tracking_mode"],"uom"?: string,"width_mm"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "item_type_category_id_fkey"
+      columns: ["category_id"]
+isOneToOne: false
+      referencedRelation: "item_category"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "item_type_home_location_id_fkey"
+      columns: ["home_location_id"]
+isOneToOne: false
+      referencedRelation: "location"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"label_print_job": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"location_ids": (string)[],"printed_at": string | null,"template": string,"unit_ids": (string)[]
+                  }
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"location_ids"?: (string)[],"printed_at"?: string | null,"template"?: string,"unit_ids"?: (string)[]
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"location_ids"?: (string)[],"printed_at"?: string | null,"template"?: string,"unit_ids"?: (string)[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "label_print_job_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "app_user"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"location": {
+                  Row: {
+                    "capacity": number | null,"code": string,"created_at": string,"id": string,"kind": Database["public"]['Enums']["location_kind"],"name": string | null,"parent_id": string | null,"segment": string,"sort": number
+                  }
+                  Insert: {
+                    "capacity"?: number | null,"code": string,"created_at"?: string,"id"?: string,"kind": Database["public"]['Enums']["location_kind"],"name"?: string | null,"parent_id"?: string | null,"segment": string,"sort"?: number
+                  }
+                  Update: {
+                    "capacity"?: number | null,"code"?: string,"created_at"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["location_kind"],"name"?: string | null,"parent_id"?: string | null,"segment"?: string,"sort"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "location_parent_id_fkey"
+      columns: ["parent_id"]
+isOneToOne: false
+      referencedRelation: "location"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"movement": {
+                  Row: {
+                    "client_time": string | null,"device_id": string | null,"from_location_id": string | null,"id": string,"kind": Database["public"]['Enums']["movement_kind"],"note": string | null,"offline_batch_id": string | null,"quantity": number | null,"server_time": string,"to_location_id": string | null,"unit_id": string,"user_id": string | null
+                  }
+                  Insert: {
+                    "client_time"?: string | null,"device_id"?: string | null,"from_location_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["movement_kind"],"note"?: string | null,"offline_batch_id"?: string | null,"quantity"?: number | null,"server_time"?: string,"to_location_id"?: string | null,"unit_id": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "client_time"?: string | null,"device_id"?: string | null,"from_location_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["movement_kind"],"note"?: string | null,"offline_batch_id"?: string | null,"quantity"?: number | null,"server_time"?: string,"to_location_id"?: string | null,"unit_id"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "movement_from_location_id_fkey"
+      columns: ["from_location_id"]
+isOneToOne: false
+      referencedRelation: "location"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "movement_to_location_id_fkey"
+      columns: ["to_location_id"]
+isOneToOne: false
+      referencedRelation: "location"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "movement_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "unit"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "movement_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "app_user"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"unit": {
+                  Row: {
+                    "acquired_at": string | null,"code": string,"contents_count": number | null,"cost_tnd": number | null,"created_at": string,"damage_tags": (Database["public"]['Enums']["damage_tag"])[],"grade": Database["public"]['Enums']["grade"],"grade_provisional": boolean,"id": string,"item_type_id": string,"length_mm": number | null,"location_id": string,"owner": string,"parent_unit_id": string | null,"remaining_length_m": number | null,"status": Database["public"]['Enums']["unit_status"],"thickness_mm": number | null,"width_mm": number | null
+                  }
+                  Insert: {
+                    "acquired_at"?: string | null,"code": string,"contents_count"?: number | null,"cost_tnd"?: number | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"grade"?: Database["public"]['Enums']["grade"],"grade_provisional"?: boolean,"id"?: string,"item_type_id": string,"length_mm"?: number | null,"location_id": string,"owner"?: string,"parent_unit_id"?: string | null,"remaining_length_m"?: number | null,"status"?: Database["public"]['Enums']["unit_status"],"thickness_mm"?: number | null,"width_mm"?: number | null
+                  }
+                  Update: {
+                    "acquired_at"?: string | null,"code"?: string,"contents_count"?: number | null,"cost_tnd"?: number | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"grade"?: Database["public"]['Enums']["grade"],"grade_provisional"?: boolean,"id"?: string,"item_type_id"?: string,"length_mm"?: number | null,"location_id"?: string,"owner"?: string,"parent_unit_id"?: string | null,"remaining_length_m"?: number | null,"status"?: Database["public"]['Enums']["unit_status"],"thickness_mm"?: number | null,"width_mm"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "unit_item_type_id_fkey"
+      columns: ["item_type_id"]
+isOneToOne: false
+      referencedRelation: "item_type"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "unit_location_id_fkey"
+      columns: ["location_id"]
+isOneToOne: false
+      referencedRelation: "location"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "unit_parent_unit_id_fkey"
+      columns: ["parent_unit_id"]
+isOneToOne: false
+      referencedRelation: "unit"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Views: {
+            "location_fill": {
+                  Row: {
+                    "location_id": string | null,"units": number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "unit_location_id_fkey"
+      columns: ["location_id"]
+isOneToOne: false
+      referencedRelation: "location"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Functions: {
+            "suggest_slot":
+{ Args: { "p_unit": string }; Returns: {
+              "code": string,"free": number,"id": string
+            }[]
+                           }
+          }
+          Enums: {
+            "app_role": "admin"|"manager"|"team_lead"|"worker"|"viewer","damage_tag": "burnt"|"scratched"|"chipped"|"cracked"|"shattered"|"stained"|"torn"|"wobbly"|"dented"|"missing_part"|"water_damage"|"needs_cleaning","grade": "A"|"B"|"C"|"D"|"E"|"F","location_kind": "zone"|"rack"|"level"|"slot"|"floor"|"virtual"|"provider"|"event","movement_kind": "receive"|"put_away"|"move"|"pick"|"dispatch"|"return"|"consume"|"cut"|"service_out"|"service_in"|"write_off"|"relabel"|"count_adjust","review_status": "provisional"|"approved"|"adjusted"|"rejected","tracking_mode": "unit"|"material"|"roll"|"crate","unit_status": "available"|"reserved"|"picked"|"on_event"|"in_inspection"|"in_service"|"transformed"|"missing"|"written_off"
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "public": {
+          Enums: {
+            "app_role": ["admin", "manager", "team_lead", "worker", "viewer"],"damage_tag": ["burnt", "scratched", "chipped", "cracked", "shattered", "stained", "torn", "wobbly", "dented", "missing_part", "water_damage", "needs_cleaning"],"grade": ["A", "B", "C", "D", "E", "F"],"location_kind": ["zone", "rack", "level", "slot", "floor", "virtual", "provider", "event"],"movement_kind": ["receive", "put_away", "move", "pick", "dispatch", "return", "consume", "cut", "service_out", "service_in", "write_off", "relabel", "count_adjust"],"review_status": ["provisional", "approved", "adjusted", "rejected"],"tracking_mode": ["unit", "material", "roll", "crate"],"unit_status": ["available", "reserved", "picked", "on_event", "in_inspection", "in_service", "transformed", "missing", "written_off"]
+          }
+        }
+} as const

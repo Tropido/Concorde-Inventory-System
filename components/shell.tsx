@@ -3,13 +3,17 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import {
-  Bell, Boxes, CalendarDays, ClipboardCheck, FileText, Languages, LayoutDashboard, Map, Package,
+  Bell, Boxes, CalendarDays, ClipboardCheck, FileText, Languages, LayoutDashboard, LogOut, Map, Package,
   Palette, Ruler, Search, Settings, Smartphone, TriangleAlert, Warehouse, Wrench, type LucideIcon,
 } from "lucide-react";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { Avatar, cn } from "@/components/ui";
-import { EVENTS, PEOPLE, TODAY } from "@/lib/data";
+import { signOut } from "@/lib/actions";
+import { EVENTS } from "@/lib/data";
+import type { Database } from "@/lib/supabase/database.types";
 import type fr from "@/messages/fr.json";
+
+type AppRole = Database["public"]["Enums"]["app_role"];
 
 type NavKey = keyof typeof fr.nav;
 type Item = { key: NavKey; icon: LucideIcon; href?: string; match?: string; badge?: number };
@@ -136,8 +140,9 @@ export function LanguageSwitch({ className }: { className?: string }) {
   );
 }
 
-export function TopBar() {
+export function TopBar({ user, today }: { user: { name: string; role: AppRole }; today: string }) {
   const t = useTranslations("common");
+  const locale = useLocale();
   const router = useRouter();
   const [q, setQ] = useState("");
   return (
@@ -148,7 +153,7 @@ export function TopBar() {
         onSubmit={(e) => {
           e.preventDefault();
           const code = q.trim().toUpperCase();
-          // ponytail: only unit codes resolve until search is backed by the database.
+          // ponytail: exact unit codes only; item and location search come with the catalogue screen.
           if (code.startsWith("CE-")) router.push(`/units/${code}`);
         }}
       >
@@ -164,7 +169,7 @@ export function TopBar() {
       <div className="ms-auto flex items-center gap-5 text-muted">
         <span className="hidden items-center gap-1.5 md:inline-flex">
           <CalendarDays className="size-4" aria-hidden />
-          <span className="tabular-nums">{t("todayIs", { date: TODAY })}</span>
+          <span className="tabular-nums">{today}</span>
         </span>
         <LanguageSwitch className="hover:text-text" />
         <button type="button" className="relative grid size-9 place-items-center rounded-control hover:bg-bg" aria-label={t("notifications")}>
@@ -172,11 +177,17 @@ export function TopBar() {
           <span className="absolute end-2 top-2 size-2 rounded-full bg-grade-e ring-2 ring-surface" />
         </button>
         <div className="flex items-center gap-2.5">
-          <Avatar name={PEOPLE.manager} />
+          <Avatar name={user.name} />
           <div className="hidden leading-tight xl:block">
-            <div className="font-semibold text-text">{PEOPLE.manager}</div>
-            <div className="text-[12px] text-faint">{t("roleManager")}</div>
+            <div className="font-semibold text-text">{user.name}</div>
+            <div className="text-[12px] text-faint">{t(`role.${user.role}`)}</div>
           </div>
+          <form action={signOut}>
+            <input type="hidden" name="locale" value={locale} />
+            <button type="submit" className="grid size-9 place-items-center rounded-control hover:bg-bg hover:text-text" aria-label={t("signOut")} title={t("signOut")}>
+              <LogOut className="size-[18px] rtl:-scale-x-100" aria-hidden />
+            </button>
+          </form>
         </div>
       </div>
     </header>

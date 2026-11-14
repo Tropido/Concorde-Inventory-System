@@ -1,15 +1,21 @@
 {
   "common": {
-    "offline": "Hors ligne — {count} scans en attente",
+    "offline": "{count, plural, =0 {Hors ligne} one {Hors ligne — # scan en attente} other {Hors ligne — # scans en attente}}",
     "autoSync": "Synchronisation automatique dès le retour du réseau",
     "gunConnected": "Pistolet connecté",
     "search": "Rechercher un code, un article, un emplacement",
-    "todayIs": "Mer. {date}",
     "language": "Changer de langue",
     "notifications": "Notifications",
-    "roleManager": "Manager",
     "back": "Retour",
-    "scan": "Scanner"
+    "scan": "Scanner",
+    "signOut": "Se déconnecter",
+    "role": {
+      "admin": "Admin",
+      "manager": "Manager",
+      "team_lead": "Chef·fe d’équipe",
+      "worker": "Ouvrier",
+      "viewer": "Lecture seule"
+    }
   },
   "grade": {
     "A": "Excellent",
@@ -30,9 +36,9 @@
     "torn": "Déchiré",
     "wobbly": "Bancal",
     "dented": "Cabossé",
-    "missingPart": "Pièce manquante",
-    "waterDamage": "Dégât des eaux",
-    "needsCleaning": "À nettoyer"
+    "missing_part": "Pièce manquante",
+    "water_damage": "Dégât des eaux",
+    "needs_cleaning": "À nettoyer"
   },
   "nav": {
     "overview": "Vue d’ensemble",
@@ -110,38 +116,37 @@
     "subtitle": "Entrepôt principal · zones A–F, sol, atelier, réception et quai",
     "kpiOccupancy": "Occupation",
     "kpiFree": "Emplacements libres",
-    "kpiFreeBadge": "sur 612",
+    "kpiFreeBadge": "vides sur {n}",
     "kpiRacks": "Racks",
-    "kpiRacksBadge": "3 au-dessus de 90 %",
+    "kpiRacksBadge": "{n} au-dessus de 90 %",
     "kpiFloor": "Sol — grands meubles",
     "zoneList": "Zones",
     "racks": "{n, plural, one {# rack} other {# racks}}",
     "virtual": "Emplacements virtuels",
     "v": {
-      "receiving": "Réception",
-      "inspection": "Inspection",
-      "quarantine": "Quarantaine",
-      "workshop": "Atelier",
-      "providers": "Prestataires",
-      "events": "Sur événements",
-      "missing": "Manquant"
+      "RECEPTION": "Réception",
+      "INSPECTION": "Inspection",
+      "QUARANTINE": "Quarantaine",
+      "WORKSHOP": "Atelier",
+      "DISPATCH": "Quai d’expédition",
+      "EVENTS": "Sur événements",
+      "MISSING": "Manquant",
+      "WRITTENOFF": "Réformé"
     },
     "planTitle": "Vue de dessus",
     "legend": "Légende d’occupation",
     "aisle": "Allée principale",
-    "floorMeta": "4 aires · canapés, bars, arches",
+    "floorMeta": "{n} aires · canapés, bars, arches",
     "units": "{n} unités",
-    "rMeta": "24 en réception · 31 en inspection",
-    "xMeta": "3 portes · 2 sorties aujourd’hui",
+    "rMeta": "{r} en réception · {i} en inspection",
     "selected": "Zone {zone} · {racks} racks · {pct} % occupée",
-    "openRack": "Ouvrir le rack A-R03",
-    "notDrawn": "Vue rack pas encore dessinée"
+    "openRack": "Ouvrir le rack {rack}"
   },
   "rack": {
     "breadcrumb": "Fil d’Ariane",
     "warehouse": "Entrepôt",
     "title": "Vue rack",
-    "subtitle": "Rack A-R03 · 3 niveaux × 4 emplacements · cliquez un emplacement, glissez une carte pour ranger",
+    "subtitle": "Rack {rack} · cliquez un emplacement, glissez une carte pour ranger",
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
     "fit": "Ajuster",
@@ -153,20 +158,17 @@
     "gradeMix": "Répartition des notes",
     "units": "Unités",
     "moreUnits": "+ {n} autres unités",
-    "emptyHint": "Glissez une carte « En attente de rangement » sur cet emplacement, ou scannez-le depuis le téléphone.",
-    "zoneLead": "Responsable de zone",
-    "leadRole": "Cheffe d’équipe · Zone A",
-    "call": "Appeler",
+    "emptyHint": "Glissez une carte « En attente de rangement » sur cet emplacement, ou rangez depuis le téléphone.",
     "activity": "Activité récente",
-    "act1": "6 unités rangées (retour Mariage Trabelsi)",
-    "act2": "12 unités prélevées pour Gala Fondation Carthage",
-    "act3": "Inspection CE-CHR-000377",
-    "act4": "Comptage cyclique sans écart",
-    "yesterday": "Hier",
     "waitingTitle": "En attente de rangement ({n})",
     "dragHint": "Glissez une carte sur un emplacement",
     "allStored": "Tout est rangé.",
-    "assignTo": "Ranger en"
+    "assignTo": "Ranger en",
+    "rackPicker": "Rack",
+    "noActivity": "Aucun mouvement sur ce rack.",
+    "noSuggestion": "Aucun emplacement suggéré : glissez la carte sur un emplacement.",
+    "moved": "{n, plural, one {# unité rangée} other {# unités rangées}} en {slot}",
+    "system": "Système"
   },
   "unit": {
     "breadcrumb": "Fil d’Ariane",
@@ -175,39 +177,57 @@
     "categoryValue": "Verre et miroirs (MIR)",
     "dimensions": "Dimensions",
     "location": "Emplacement",
-    "inspectionLoc": "R · Inspection",
     "home": "Emplacement habituel",
-    "lastEvent": "Dernier événement",
     "value": "Valeur de remplacement",
     "acquired": "Acquis le",
     "owner": "Propriétaire",
-    "statusInspection": "En inspection",
-    "transform": "Transformer",
     "photoMain": "Photo principale",
-    "photoCrack": "Photo de la fissure",
-    "photoChip": "Photo du coin ébréché",
     "photoTag": "Inspection {date}",
     "timeline": "Historique",
     "tInspect": "Inspection au retour",
     "photos": "{n} photos",
-    "tReturn": "Retour · {event}",
-    "tDispatch": "Sortie · {event}",
-    "snapshot": "Note à la sortie",
-    "tPick": "Prélèvement",
-    "tInspectOk": "Inspection",
-    "approved": "Validée",
-    "tCut": "Créé par découpe",
     "label": "Étiquette",
     "family": "Arbre de famille",
-    "transformed": "transformé",
-    "available": "disponible",
-    "inInspection": "en inspection",
-    "onEvent": "sur événement",
-    "familyHint": "Découpée en 4 dans une feuille brute de 2400 × 1600 mm.",
     "damages": "Historique des dommages",
-    "pending": "En attente",
-    "estimated": "estimé {amount}",
-    "charged": "Facturé {amount}"
+    "remaining": "Longueur restante",
+    "contents": "Contenu de la caisse",
+    "photoInspection": "Photo d’inspection",
+    "system": "Système",
+    "noFamily": "Pièce d’origine : pas de parent ni de pièces découpées.",
+    "noDamage": "Aucun dommage",
+    "noDamageHint": "Aucune inspection n’a baissé la note.",
+    "kind": {
+      "receive": "Réception",
+      "put_away": "Rangement",
+      "move": "Déplacement",
+      "pick": "Prélèvement",
+      "dispatch": "Sortie",
+      "return": "Retour",
+      "consume": "Consommation",
+      "cut": "Découpe",
+      "service_out": "Envoi en service",
+      "service_in": "Retour de service",
+      "write_off": "Réforme",
+      "relabel": "Réétiquetage",
+      "count_adjust": "Ajustement d’inventaire"
+    },
+    "status": {
+      "available": "Disponible",
+      "reserved": "Réservée",
+      "picked": "Prélevée",
+      "on_event": "Sur événement",
+      "in_inspection": "En inspection",
+      "in_service": "En réparation",
+      "transformed": "Transformée",
+      "missing": "Manquante",
+      "written_off": "Réformée"
+    },
+    "review": {
+      "provisional": "Provisoire",
+      "approved": "Validée",
+      "adjusted": "Ajustée",
+      "rejected": "Rejetée"
+    }
   },
   "materials": {
     "title": "Matières et chutes",
@@ -220,8 +240,18 @@
     "finish": "Finition",
     "anyFinish": "Toutes",
     "qty": "Pièces",
-    "m": { "glass": "Verre", "mirror": "Miroir", "oak": "Bois chêne", "mdf": "MDF" },
-    "f": { "clear": "Clair", "frosted": "Dépoli", "white": "Blanc", "natural": "Naturel" },
+    "m": {
+      "glass": "Verre",
+      "mirror": "Miroir",
+      "oak": "Bois chêne",
+      "mdf": "MDF"
+    },
+    "f": {
+      "clear": "Clair",
+      "frosted": "Dépoli",
+      "white": "Blanc",
+      "natural": "Naturel"
+    },
     "query": "{qty} pièces · {material} {th} mm · au moins {l} × {w} mm",
     "results": "{n, plural, =0 {Aucune chute} one {# chute trouvée} other {# chutes trouvées}}",
     "smallestFirst": "À l’échelle · plus petites d’abord",
@@ -236,7 +266,11 @@
     "madeFor": "Fait pour {what}",
     "legend": "Taille demandée",
     "stockTitle": "Stock de matières",
-    "g": { "glass": "Verre et miroir", "wood": "Bois", "rolls": "Tissus et papier" },
+    "g": {
+      "glass": "Verre et miroir",
+      "wood": "Bois",
+      "rolls": "Tissus et papier"
+    },
     "wasteTitle": "Déchet mensuel",
     "wasteHint": "Surface jetée / surface découpée. Objectif : moins de 5 %."
   },
@@ -261,8 +295,19 @@
     "conflict2": "{item} : 28 m à commander avant la préparation.",
     "linesTitle": "Lignes de réservation",
     "rule": "Particulier+ : notes A à C",
-    "col": { "line": "Ligne", "kind": "Type", "qty": "Qté", "avail": "Disponible", "status": "Statut" },
-    "kind": { "kit": "Kit", "item": "Article", "unit": "Unité", "roll": "Consommable" },
+    "col": {
+      "line": "Ligne",
+      "kind": "Type",
+      "qty": "Qté",
+      "avail": "Disponible",
+      "status": "Statut"
+    },
+    "kind": {
+      "kit": "Kit",
+      "item": "Article",
+      "unit": "Unité",
+      "roll": "Consommable"
+    },
     "status": {
       "partial": "Partiel",
       "available": "Disponible",
@@ -387,7 +432,6 @@
   "worker": {
     "home": {
       "hello": "Bonjour {name}",
-      "date": "Mercredi {date}",
       "tasks": "Tâches du jour",
       "pickTitle": "Préparer",
       "pickSub": "{event} · {left} pièces restantes",
@@ -396,14 +440,11 @@
       "putAwayTitle": "Ranger",
       "putAwaySub": "{n} unités en attente",
       "cutTitle": "Découpe",
-      "cutSub": "{code} · après validation",
-      "teamLead": "Cheffe d’équipe : {name}"
+      "cutSub": "{code} · après validation"
     },
     "scan": {
       "title": "Scanner",
-      "simulate": "Simuler un scan",
       "aim": "Visez le code QR de l’étiquette",
-      "simulateHint": "Démo : touchez le viseur pour simuler un scan",
       "torch": "Lampe",
       "type": "Saisir le code",
       "ok": "OK",
@@ -414,14 +455,28 @@
       "slotParts": "Zone {zone} · Rack {rack} · Niveau {level} · Emplacement {slot}",
       "scanSlot": "Scanner l’emplacement",
       "refusedHeadline": "Scan refusé",
-      "reasonProvisional": "Note provisoire {grade}",
-      "reasonProvisionalHint": "En attente de validation par la cheffe d’équipe. Ne pas prendre cette unité.",
-      "reasonUnknown": "Code inconnu",
-      "reasonUnknownHint": "Vérifiez l’étiquette ou saisissez le code à la main.",
-      "inspectionLoc": "R · Inspection",
-      "instead": "Prenez plutôt une unité ici",
-      "insteadCount": "{n} unités disponibles · notes A–B",
-      "scanAnother": "Scanner une autre unité"
+      "instead": "Déposez-la plutôt ici",
+      "scanAnother": "Scanner une autre unité",
+      "titleSlot": "Scanner l’emplacement",
+      "aimSlot": "Visez l’étiquette de l’emplacement",
+      "saving": "Enregistrement…",
+      "cameraOff": "Caméra indisponible : utilisez le pistolet ou saisissez le code. Touchez le viseur pour la prochaine unité en réception.",
+      "cameraOffSlot": "Caméra indisponible : utilisez le pistolet ou saisissez le code de l’emplacement.",
+      "noSuggestion": "Aucun emplacement suggéré",
+      "scanUnitFirst": "Scannez d’abord une unité, puis son emplacement.",
+      "done": "<code>{unit}</code> rangée en <code>{slot}</code>",
+      "reason": {
+        "unknown": "Code inconnu",
+        "provisional": "Note provisoire {grade}",
+        "notRentable": "Note {grade} : non louable",
+        "gone": "Unité transformée ou réformée"
+      },
+      "reasonHint": {
+        "unknown": "Vérifiez l’étiquette ou saisissez le code à la main.",
+        "provisional": "En attente de la revue du soir. Ne pas la remettre en rayon.",
+        "notRentable": "À réparer ou transformer avant de revenir en rayon.",
+        "gone": "Elle ne peut plus être déplacée. Prévenez le chef d’équipe."
+      }
     },
     "pick": {
       "title": "Liste de préparation",
@@ -493,7 +548,12 @@
     "colours": "Couleurs de base",
     "recolour": "La couleur principale est une seule variable (--brand dans app/globals.css) : primary-soft et le focus en dérivent, pour suivre la marque Rent for Events.",
     "scale": "Échelle d’état",
-    "col": { "grade": "Note", "dot": "Point", "pill": "Pastille fond / texte", "rentable": "Louable" },
+    "col": {
+      "grade": "Note",
+      "dot": "Point",
+      "pill": "Pastille fond / texte",
+      "rentable": "Louable"
+    },
     "rentable": {
       "A": "Oui, tous clients",
       "B": "Oui, tous clients",
@@ -568,5 +628,24 @@
     "loading": "Chargement",
     "icons": "Icônes",
     "iconsHint": "Un seul jeu d’icônes au trait ; les flèches directionnelles s’inversent en arabe."
+  },
+  "login": {
+    "title": "Connexion",
+    "subtitle": "Accès réservé à l’équipe Concorde Events.",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "submit": "Se connecter",
+    "error": "E-mail ou mot de passe incorrect.",
+    "inactive": "Ce compte n’est pas actif. Demandez à un administrateur.",
+    "help": "Pas de compte ? Un administrateur le crée pour vous."
+  },
+  "errors": {
+    "unknownUnit": "Unité inconnue.",
+    "unknownSlot": "Emplacement inconnu.",
+    "full": "Emplacement plein.",
+    "notRentable": "Note non louable : l’unité ne peut pas aller en rayon.",
+    "container": "Ce code désigne une zone, un rack ou un niveau : scannez un emplacement.",
+    "forbidden": "Votre rôle ne permet pas cette action.",
+    "failed": "L’enregistrement a échoué. Réessayez."
   }
 }
