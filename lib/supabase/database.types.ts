@@ -31,18 +31,111 @@ export type Database = {
                   Relationships: [
                     
                   ]
-                },"inspection": {
+                },"client": {
                   Row: {
-                    "client_time": string | null,"created_at": string,"damage_tags": (Database["public"]['Enums']["damage_tag"])[],"grade_after": Database["public"]['Enums']["grade"],"grade_before": Database["public"]['Enums']["grade"],"grade_reviewed": Database["public"]['Enums']["grade"] | null,"id": string,"inspector_id": string | null,"note": string | null,"photos": (string)[],"review_status": Database["public"]['Enums']["review_status"],"reviewed_at": string | null,"reviewer_id": string | null,"unit_id": string
+                    "created_at": string,"external_id": string | null,"id": string,"name": string,"phone": string | null,"type": Database["public"]['Enums']["client_type"]
                   }
                   Insert: {
-                    "client_time"?: string | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"grade_after": Database["public"]['Enums']["grade"],"grade_before": Database["public"]['Enums']["grade"],"grade_reviewed"?: Database["public"]['Enums']["grade"] | null,"id"?: string,"inspector_id"?: string | null,"note"?: string | null,"photos"?: (string)[],"review_status"?: Database["public"]['Enums']["review_status"],"reviewed_at"?: string | null,"reviewer_id"?: string | null,"unit_id": string
+                    "created_at"?: string,"external_id"?: string | null,"id"?: string,"name": string,"phone"?: string | null,"type"?: Database["public"]['Enums']["client_type"]
                   }
                   Update: {
-                    "client_time"?: string | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"grade_after"?: Database["public"]['Enums']["grade"],"grade_before"?: Database["public"]['Enums']["grade"],"grade_reviewed"?: Database["public"]['Enums']["grade"] | null,"id"?: string,"inspector_id"?: string | null,"note"?: string | null,"photos"?: (string)[],"review_status"?: Database["public"]['Enums']["review_status"],"reviewed_at"?: string | null,"reviewer_id"?: string | null,"unit_id"?: string
+                    "created_at"?: string,"external_id"?: string | null,"id"?: string,"name"?: string,"phone"?: string | null,"type"?: Database["public"]['Enums']["client_type"]
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"damage_record": {
+                  Row: {
+                    "charged_tnd": number | null,"decided_at": string,"decided_by": string | null,"event_id": string,"id": string,"unit_id": string,"waived": boolean
+                  }
+                  Insert: {
+                    "charged_tnd"?: number | null,"decided_at"?: string,"decided_by"?: string | null,"event_id": string,"id"?: string,"unit_id": string,"waived"?: boolean
+                  }
+                  Update: {
+                    "charged_tnd"?: number | null,"decided_at"?: string,"decided_by"?: string | null,"event_id"?: string,"id"?: string,"unit_id"?: string,"waived"?: boolean
                   }
                   Relationships: [
                     {
+      foreignKeyName: "damage_record_decided_by_fkey"
+      columns: ["decided_by"]
+isOneToOne: false
+      referencedRelation: "app_user"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "damage_record_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "damage_record_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event_progress"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "damage_record_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "inspection_queue"
+      referencedColumns: ["unit_id"]
+    },{
+      foreignKeyName: "damage_record_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "unit"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"event": {
+                  Row: {
+                    "city": string | null,"client_id": string,"code": string,"created_at": string,"created_by": string | null,"deposit_deducted_tnd": number | null,"deposit_received_at": string | null,"deposit_tnd": number,"event_date": string,"id": string,"kind": string,"name": string,"out_date": string,"return_date": string,"status": Database["public"]['Enums']["event_status"],"venue": string | null
+                  }
+                  Insert: {
+                    "city"?: string | null,"client_id": string,"code"?: string,"created_at"?: string,"created_by"?: string | null,"deposit_deducted_tnd"?: number | null,"deposit_received_at"?: string | null,"deposit_tnd"?: number,"event_date": string,"id"?: string,"kind"?: string,"name": string,"out_date": string,"return_date": string,"status"?: Database["public"]['Enums']["event_status"],"venue"?: string | null
+                  }
+                  Update: {
+                    "city"?: string | null,"client_id"?: string,"code"?: string,"created_at"?: string,"created_by"?: string | null,"deposit_deducted_tnd"?: number | null,"deposit_received_at"?: string | null,"deposit_tnd"?: number,"event_date"?: string,"id"?: string,"kind"?: string,"name"?: string,"out_date"?: string,"return_date"?: string,"status"?: Database["public"]['Enums']["event_status"],"venue"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "event_client_id_fkey"
+      columns: ["client_id"]
+isOneToOne: false
+      referencedRelation: "client"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "event_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "app_user"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inspection": {
+                  Row: {
+                    "client_time": string | null,"created_at": string,"damage_tags": (Database["public"]['Enums']["damage_tag"])[],"event_id": string | null,"grade_after": Database["public"]['Enums']["grade"],"grade_before": Database["public"]['Enums']["grade"],"grade_reviewed": Database["public"]['Enums']["grade"] | null,"id": string,"inspector_id": string | null,"note": string | null,"photos": (string)[],"review_status": Database["public"]['Enums']["review_status"],"reviewed_at": string | null,"reviewer_id": string | null,"unit_id": string
+                  }
+                  Insert: {
+                    "client_time"?: string | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"event_id"?: string | null,"grade_after": Database["public"]['Enums']["grade"],"grade_before"?: Database["public"]['Enums']["grade"],"grade_reviewed"?: Database["public"]['Enums']["grade"] | null,"id"?: string,"inspector_id"?: string | null,"note"?: string | null,"photos"?: (string)[],"review_status"?: Database["public"]['Enums']["review_status"],"reviewed_at"?: string | null,"reviewer_id"?: string | null,"unit_id": string
+                  }
+                  Update: {
+                    "client_time"?: string | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"event_id"?: string | null,"grade_after"?: Database["public"]['Enums']["grade"],"grade_before"?: Database["public"]['Enums']["grade"],"grade_reviewed"?: Database["public"]['Enums']["grade"] | null,"id"?: string,"inspector_id"?: string | null,"note"?: string | null,"photos"?: (string)[],"review_status"?: Database["public"]['Enums']["review_status"],"reviewed_at"?: string | null,"reviewer_id"?: string | null,"unit_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inspection_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inspection_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event_progress"
+      referencedColumns: ["event_id"]
+    },{
       foreignKeyName: "inspection_inspector_id_fkey"
       columns: ["inspector_id"]
 isOneToOne: false
@@ -54,6 +147,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "app_user"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inspection_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "inspection_queue"
+      referencedColumns: ["unit_id"]
     },{
       foreignKeyName: "inspection_unit_id_fkey"
       columns: ["unit_id"]
@@ -124,7 +223,7 @@ isOneToOne: false
                     "capacity": number | null,"code": string,"created_at": string,"id": string,"kind": Database["public"]['Enums']["location_kind"],"name": string | null,"parent_id": string | null,"segment": string,"sort": number
                   }
                   Insert: {
-                    "capacity"?: number | null,"code": string,"created_at"?: string,"id"?: string,"kind": Database["public"]['Enums']["location_kind"],"name"?: string | null,"parent_id"?: string | null,"segment": string,"sort"?: number
+                    "capacity"?: number | null,"code"?: string,"created_at"?: string,"id"?: string,"kind": Database["public"]['Enums']["location_kind"],"name"?: string | null,"parent_id"?: string | null,"segment": string,"sort"?: number
                   }
                   Update: {
                     "capacity"?: number | null,"code"?: string,"created_at"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["location_kind"],"name"?: string | null,"parent_id"?: string | null,"segment"?: string,"sort"?: number
@@ -140,16 +239,28 @@ isOneToOne: false
                   ]
                 },"movement": {
                   Row: {
-                    "client_time": string | null,"device_id": string | null,"from_location_id": string | null,"id": string,"kind": Database["public"]['Enums']["movement_kind"],"note": string | null,"offline_batch_id": string | null,"quantity": number | null,"server_time": string,"to_location_id": string | null,"unit_id": string,"user_id": string | null
+                    "client_time": string | null,"device_id": string | null,"event_id": string | null,"from_location_id": string | null,"grade": Database["public"]['Enums']["grade"] | null,"id": string,"kind": Database["public"]['Enums']["movement_kind"],"note": string | null,"offline_batch_id": string | null,"quantity": number | null,"server_time": string,"to_location_id": string | null,"unit_id": string,"user_id": string | null
                   }
                   Insert: {
-                    "client_time"?: string | null,"device_id"?: string | null,"from_location_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["movement_kind"],"note"?: string | null,"offline_batch_id"?: string | null,"quantity"?: number | null,"server_time"?: string,"to_location_id"?: string | null,"unit_id": string,"user_id"?: string | null
+                    "client_time"?: string | null,"device_id"?: string | null,"event_id"?: string | null,"from_location_id"?: string | null,"grade"?: Database["public"]['Enums']["grade"] | null,"id"?: string,"kind": Database["public"]['Enums']["movement_kind"],"note"?: string | null,"offline_batch_id"?: string | null,"quantity"?: number | null,"server_time"?: string,"to_location_id"?: string | null,"unit_id": string,"user_id"?: string | null
                   }
                   Update: {
-                    "client_time"?: string | null,"device_id"?: string | null,"from_location_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["movement_kind"],"note"?: string | null,"offline_batch_id"?: string | null,"quantity"?: number | null,"server_time"?: string,"to_location_id"?: string | null,"unit_id"?: string,"user_id"?: string | null
+                    "client_time"?: string | null,"device_id"?: string | null,"event_id"?: string | null,"from_location_id"?: string | null,"grade"?: Database["public"]['Enums']["grade"] | null,"id"?: string,"kind"?: Database["public"]['Enums']["movement_kind"],"note"?: string | null,"offline_batch_id"?: string | null,"quantity"?: number | null,"server_time"?: string,"to_location_id"?: string | null,"unit_id"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "movement_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "movement_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event_progress"
+      referencedColumns: ["event_id"]
+    },{
       foreignKeyName: "movement_from_location_id_fkey"
       columns: ["from_location_id"]
 isOneToOne: false
@@ -165,6 +276,12 @@ isOneToOne: false
       foreignKeyName: "movement_unit_id_fkey"
       columns: ["unit_id"]
 isOneToOne: false
+      referencedRelation: "inspection_queue"
+      referencedColumns: ["unit_id"]
+    },{
+      foreignKeyName: "movement_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
       referencedRelation: "unit"
       referencedColumns: ["id"]
     },{
@@ -175,18 +292,73 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"unit": {
+                },"reservation_line": {
                   Row: {
-                    "acquired_at": string | null,"code": string,"contents_count": number | null,"cost_tnd": number | null,"created_at": string,"damage_tags": (Database["public"]['Enums']["damage_tag"])[],"grade": Database["public"]['Enums']["grade"],"grade_provisional": boolean,"id": string,"item_type_id": string,"length_mm": number | null,"location_id": string,"owner": string,"parent_unit_id": string | null,"remaining_length_m": number | null,"status": Database["public"]['Enums']["unit_status"],"thickness_mm": number | null,"width_mm": number | null
+                    "event_id": string,"id": string,"item_type_id": string,"quantity": number
                   }
                   Insert: {
-                    "acquired_at"?: string | null,"code": string,"contents_count"?: number | null,"cost_tnd"?: number | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"grade"?: Database["public"]['Enums']["grade"],"grade_provisional"?: boolean,"id"?: string,"item_type_id": string,"length_mm"?: number | null,"location_id": string,"owner"?: string,"parent_unit_id"?: string | null,"remaining_length_m"?: number | null,"status"?: Database["public"]['Enums']["unit_status"],"thickness_mm"?: number | null,"width_mm"?: number | null
+                    "event_id": string,"id"?: string,"item_type_id": string,"quantity": number
                   }
                   Update: {
-                    "acquired_at"?: string | null,"code"?: string,"contents_count"?: number | null,"cost_tnd"?: number | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"grade"?: Database["public"]['Enums']["grade"],"grade_provisional"?: boolean,"id"?: string,"item_type_id"?: string,"length_mm"?: number | null,"location_id"?: string,"owner"?: string,"parent_unit_id"?: string | null,"remaining_length_m"?: number | null,"status"?: Database["public"]['Enums']["unit_status"],"thickness_mm"?: number | null,"width_mm"?: number | null
+                    "event_id"?: string,"id"?: string,"item_type_id"?: string,"quantity"?: number
                   }
                   Relationships: [
                     {
+      foreignKeyName: "reservation_line_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reservation_line_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event_progress"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "reservation_line_item_type_id_fkey"
+      columns: ["item_type_id"]
+isOneToOne: false
+      referencedRelation: "item_stock"
+      referencedColumns: ["item_type_id"]
+    },{
+      foreignKeyName: "reservation_line_item_type_id_fkey"
+      columns: ["item_type_id"]
+isOneToOne: false
+      referencedRelation: "item_type"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"unit": {
+                  Row: {
+                    "acquired_at": string | null,"code": string,"contents_count": number | null,"cost_tnd": number | null,"created_at": string,"damage_tags": (Database["public"]['Enums']["damage_tag"])[],"event_id": string | null,"grade": Database["public"]['Enums']["grade"],"grade_provisional": boolean,"id": string,"is_offcut": boolean,"item_type_id": string,"length_mm": number | null,"location_id": string,"owner": string,"parent_unit_id": string | null,"remaining_length_m": number | null,"status": Database["public"]['Enums']["unit_status"],"thickness_mm": number | null,"width_mm": number | null
+                  }
+                  Insert: {
+                    "acquired_at"?: string | null,"code"?: string,"contents_count"?: number | null,"cost_tnd"?: number | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"event_id"?: string | null,"grade"?: Database["public"]['Enums']["grade"],"grade_provisional"?: boolean,"id"?: string,"is_offcut"?: boolean,"item_type_id": string,"length_mm"?: number | null,"location_id": string,"owner"?: string,"parent_unit_id"?: string | null,"remaining_length_m"?: number | null,"status"?: Database["public"]['Enums']["unit_status"],"thickness_mm"?: number | null,"width_mm"?: number | null
+                  }
+                  Update: {
+                    "acquired_at"?: string | null,"code"?: string,"contents_count"?: number | null,"cost_tnd"?: number | null,"created_at"?: string,"damage_tags"?: (Database["public"]['Enums']["damage_tag"])[],"event_id"?: string | null,"grade"?: Database["public"]['Enums']["grade"],"grade_provisional"?: boolean,"id"?: string,"is_offcut"?: boolean,"item_type_id"?: string,"length_mm"?: number | null,"location_id"?: string,"owner"?: string,"parent_unit_id"?: string | null,"remaining_length_m"?: number | null,"status"?: Database["public"]['Enums']["unit_status"],"thickness_mm"?: number | null,"width_mm"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "unit_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "unit_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event_progress"
+      referencedColumns: ["event_id"]
+    },{
+      foreignKeyName: "unit_item_type_id_fkey"
+      columns: ["item_type_id"]
+isOneToOne: false
+      referencedRelation: "item_stock"
+      referencedColumns: ["item_type_id"]
+    },{
       foreignKeyName: "unit_item_type_id_fkey"
       columns: ["item_type_id"]
 isOneToOne: false
@@ -202,6 +374,12 @@ isOneToOne: false
       foreignKeyName: "unit_parent_unit_id_fkey"
       columns: ["parent_unit_id"]
 isOneToOne: false
+      referencedRelation: "inspection_queue"
+      referencedColumns: ["unit_id"]
+    },{
+      foreignKeyName: "unit_parent_unit_id_fkey"
+      columns: ["parent_unit_id"]
+isOneToOne: false
       referencedRelation: "unit"
       referencedColumns: ["id"]
     }
@@ -209,7 +387,46 @@ isOneToOne: false
                 }
           }
           Views: {
-            "location_fill": {
+            "event_progress": {
+                  Row: {
+                    "dispatched": number | null,"event_id": string | null,"picked": number | null,"reserved": number | null,"returned": number | null
+                  }
+                  Insert: {
+                           "dispatched"?: never,"event_id"?: string | null,"picked"?: never,"reserved"?: never,"returned"?: never
+                         }
+                        Update: {
+                           "dispatched"?: never,"event_id"?: string | null,"picked"?: never,"reserved"?: never,"returned"?: never
+                         }
+                        Relationships: [
+                    
+                  ]
+                },"inspection_queue": {
+                  Row: {
+                    "event_id": string | null,"returned_at": string | null,"unit_id": string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "movement_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "movement_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "event_progress"
+      referencedColumns: ["event_id"]
+    }
+                  ]
+                },"item_stock": {
+                  Row: {
+                    "item_type_id": string | null,"out_now": number | null,"rentable": number | null,"total": number | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"location_fill": {
                   Row: {
                     "location_id": string | null,"units": number | null
                   }
@@ -225,14 +442,17 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "suggest_slot":
+            "cut_unit":
+{ Args: { "p_children": Json,"p_id": string,"p_parent": string }; Returns: string[]
+                           },
+"suggest_slot":
 { Args: { "p_unit": string }; Returns: {
               "code": string,"free": number,"id": string
             }[]
                            }
           }
           Enums: {
-            "app_role": "admin"|"manager"|"team_lead"|"worker"|"viewer","damage_tag": "burnt"|"scratched"|"chipped"|"cracked"|"shattered"|"stained"|"torn"|"wobbly"|"dented"|"missing_part"|"water_damage"|"needs_cleaning","grade": "A"|"B"|"C"|"D"|"E"|"F","location_kind": "zone"|"rack"|"level"|"slot"|"floor"|"virtual"|"provider"|"event","movement_kind": "receive"|"put_away"|"move"|"pick"|"dispatch"|"return"|"consume"|"cut"|"service_out"|"service_in"|"write_off"|"relabel"|"count_adjust","review_status": "provisional"|"approved"|"adjusted"|"rejected","tracking_mode": "unit"|"material"|"roll"|"crate","unit_status": "available"|"reserved"|"picked"|"on_event"|"in_inspection"|"in_service"|"transformed"|"missing"|"written_off"
+            "app_role": "admin"|"manager"|"team_lead"|"worker"|"viewer","client_type": "particulier"|"particulier_plus"|"professionnel","damage_tag": "burnt"|"scratched"|"chipped"|"cracked"|"shattered"|"stained"|"torn"|"wobbly"|"dented"|"missing_part"|"water_damage"|"needs_cleaning","event_status": "reservation"|"picking"|"dispatched"|"returned"|"closed"|"cancelled","grade": "A"|"B"|"C"|"D"|"E"|"F","location_kind": "zone"|"rack"|"level"|"slot"|"floor"|"virtual"|"provider"|"event","movement_kind": "receive"|"put_away"|"move"|"pick"|"dispatch"|"return"|"consume"|"cut"|"service_out"|"service_in"|"write_off"|"relabel"|"count_adjust","review_status": "provisional"|"approved"|"adjusted"|"rejected","tracking_mode": "unit"|"material"|"roll"|"crate","unit_status": "available"|"reserved"|"picked"|"on_event"|"in_inspection"|"in_service"|"transformed"|"missing"|"written_off"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -348,7 +568,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "app_role": ["admin", "manager", "team_lead", "worker", "viewer"],"damage_tag": ["burnt", "scratched", "chipped", "cracked", "shattered", "stained", "torn", "wobbly", "dented", "missing_part", "water_damage", "needs_cleaning"],"grade": ["A", "B", "C", "D", "E", "F"],"location_kind": ["zone", "rack", "level", "slot", "floor", "virtual", "provider", "event"],"movement_kind": ["receive", "put_away", "move", "pick", "dispatch", "return", "consume", "cut", "service_out", "service_in", "write_off", "relabel", "count_adjust"],"review_status": ["provisional", "approved", "adjusted", "rejected"],"tracking_mode": ["unit", "material", "roll", "crate"],"unit_status": ["available", "reserved", "picked", "on_event", "in_inspection", "in_service", "transformed", "missing", "written_off"]
+            "app_role": ["admin", "manager", "team_lead", "worker", "viewer"],"client_type": ["particulier", "particulier_plus", "professionnel"],"damage_tag": ["burnt", "scratched", "chipped", "cracked", "shattered", "stained", "torn", "wobbly", "dented", "missing_part", "water_damage", "needs_cleaning"],"event_status": ["reservation", "picking", "dispatched", "returned", "closed", "cancelled"],"grade": ["A", "B", "C", "D", "E", "F"],"location_kind": ["zone", "rack", "level", "slot", "floor", "virtual", "provider", "event"],"movement_kind": ["receive", "put_away", "move", "pick", "dispatch", "return", "consume", "cut", "service_out", "service_in", "write_off", "relabel", "count_adjust"],"review_status": ["provisional", "approved", "adjusted", "rejected"],"tracking_mode": ["unit", "material", "roll", "crate"],"unit_status": ["available", "reserved", "picked", "on_event", "in_inspection", "in_service", "transformed", "missing", "written_off"]
           }
         }
 } as const

@@ -76,3 +76,12 @@ export const MIRROR = {
 export const num = (n: number, digits = 0) =>
   n.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const tnd = (n: number) => `${num(n)} TND`;
+
+export const EVENT_TONE: Record<"reservation" | "picking" | "dispatched" | "returned" | "closed" | "cancelled", Tone> = {
+  reservation: "blue",
+  picking: "amber",
+  dispatched: "blue",
+  returned: "amber",
+  closed: "green",
+  cancelled: "neutral",
+};

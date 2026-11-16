@@ -24,3 +24,7 @@ npm run user:create -- --email you@example.com --password '...' --name "Your Nam
 ```sh
 npm run typecheck && npm test && npm run build
 ```
+
+## Guides
+
+One PDF per role and a short overview video are in [guides/](guides/): admin, manager, team lead (chef d’équipe), worker (ouvrier), viewer (lecture seule). They are rebuilt from the real app with `scripts/walkthrough.mjs` then `scripts/guides.mjs`.

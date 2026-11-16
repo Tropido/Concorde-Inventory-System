@@ -1,0 +1,6 @@
+# Installed agent skills, not project code
+.agents/
+.claude/
+# Generated
+package-lock.json
+skills-lock.json

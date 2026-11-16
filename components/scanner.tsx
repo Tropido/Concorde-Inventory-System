@@ -6,7 +6,7 @@ import { AlertTriangle, Check, Flashlight, Keyboard, MapPin } from "lucide-react
 import { useRouter } from "@/i18n/routing";
 import { btn, cn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { putAway } from "@/lib/actions";
+import { move } from "@/lib/actions";
 import { shortLoc } from "@/lib/format";
 import { extractCode, isLocationCode } from "@/lib/scan";
 
@@ -21,9 +21,12 @@ type DetectorCtor = new (options: { formats: string[] }) => Detector;
 export function Scanner({
   target,
   done,
+  mode,
 }: {
   target?: { code: string; name: string; suggested: string | null };
   done?: { unit: string; slot: string };
+  /** Pick, dispatch or return: every unit scan is recorded at once and the scanner stays open. */
+  mode?: { kind: "pick" | "dispatch" | "return"; event?: string; title: string; hint: string; back: string };
 }) {
   const t = useTranslations("worker.scan");
   const e = useTranslations("errors");
@@ -39,12 +42,37 @@ export function Scanner({
   const busy = useRef(false);
   // One UUID per put-away attempt: resending after a dropped connection cannot move the unit twice.
   const moveId = useRef<string | null>(null);
+  const [last, setLast] = useState<string | null>(null);
+  // The camera reads the same label several times a second: one scan per code every 3 s.
+  const seen = useRef({ code: "", at: 0 });
 
   const handle = (raw: string) => {
     const code = extractCode(raw) ?? extractCode(`LOC-${raw.trim()}`);
-    if (!code || busy.current) return;
+    if (!code) return;
+    if (busy.current) {
+      // The previous scan is still being saved: say so, so the worker scans this one again.
+      if (mode && code !== seen.current.code) {
+        feedback(false);
+        setError(t("wait"));
+      }
+      return;
+    }
     setError(null);
-    if (!isLocationCode(code)) {
+    if (!isLocationCode(code) && mode) {
+      if (seen.current.code === code && Date.now() - seen.current.at < 3000) return;
+      seen.current = { code, at: Date.now() };
+      busy.current = true;
+      startTransition(async () => {
+        const r = await move(crypto.randomUUID(), code, mode.kind, { event: mode.event });
+        feedback(r.ok);
+        if (r.ok) {
+          setLast(code);
+          setText("");
+          router.refresh();
+        } else setError(`${code} · ${e(r.error)}`);
+        busy.current = false;
+      });
+    } else if (!isLocationCode(code)) {
       busy.current = true;
       router.push(`/w/scan/ok?code=${code}`);
     } else if (!target) {
@@ -54,7 +82,7 @@ export function Scanner({
       busy.current = true;
       moveId.current ??= crypto.randomUUID();
       startTransition(async () => {
-        const r = await putAway(moveId.current!, target.code, code, new Date().toISOString());
+        const r = await move(moveId.current!, target.code, "put_away", { slot: code });
         feedback(r.ok);
         if (r.ok) {
           moveId.current = null;
@@ -136,7 +164,7 @@ export function Scanner({
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-[#0e1512] text-white">
-      <MobileHeader title={target ? t("titleSlot") : t("title")} dark back={target ? `/w/scan/ok?code=${target.code}` : "/w"} />
+      <MobileHeader title={mode?.title ?? (target ? t("titleSlot") : t("title"))} dark back={mode?.back ?? (target ? `/w/scan/ok?code=${target.code}` : "/w")} />
 
       {target && (
         <div className="mx-4 mb-3 rounded-mcard bg-white/10 p-3.5">
@@ -156,7 +184,7 @@ export function Scanner({
 
       <button
         type="button"
-        disabled={camera === "on" || !!target}
+        disabled={camera === "on" || !!target || !!mode}
         onClick={() => router.push("/w/scan/ok")}
         className={cn("relative mx-4 aspect-square overflow-hidden rounded-mcard", torch && camera !== "on" ? "bg-[radial-gradient(circle_at_50%_40%,#56635c,#1d2622)]" : "bg-[radial-gradient(circle_at_50%_40%,#2b3530,#121916)]")}
         aria-label={t("aim")}
@@ -169,10 +197,10 @@ export function Scanner({
           <span className="absolute inset-x-3 top-3 h-0.5 animate-[scan-line_2.4s_ease-in-out_infinite] bg-grade-a shadow-[0_0_12px_2px_rgb(46_154_94/0.7)]" />
         </span>
         <span className="absolute inset-x-0 bottom-4 text-center text-[14px] text-white/80">
-          {pending ? t("saving") : target ? t("aimSlot") : t("aim")}
+          {pending ? t("saving") : (mode?.hint ?? (target ? t("aimSlot") : t("aim")))}
         </span>
       </button>
-      {camera === "off" && <p className="mx-4 mt-2 text-center text-[12px] text-white/55">{target ? t("cameraOffSlot") : t("cameraOff")}</p>}
+      {camera === "off" && <p className="mx-4 mt-2 text-center text-[12px] text-white/55">{mode ? t("cameraOffUnit") : target ? t("cameraOffSlot") : t("cameraOff")}</p>}
 
       {error && (
         <p role="alert" className="mx-4 mt-3 flex items-start gap-2 rounded-control bg-grade-e-fg p-3 font-semibold">
@@ -207,17 +235,17 @@ export function Scanner({
             autoCapitalize="characters"
             className="h-16 min-w-0 flex-1 rounded-control bg-white px-4 font-mono text-[16px] text-text"
           />
-          <button type="submit" disabled={pending} className={btn("primary", "lg")}>{t("ok")}</button>
+          <button type="submit" className={btn("primary", "lg")}>{t("ok")}</button>
         </form>
       )}
 
-      {done && (
+      {(done || last) && (
         <div className="mt-auto p-4" role="status">
           <div className="label mb-2 text-white/60">{t("last")}</div>
           <div className="flex items-center gap-3 rounded-mcard bg-white/8 p-3">
             <span className="grid size-10 place-items-center rounded-full bg-grade-a text-white"><Check className="size-5" aria-hidden /></span>
             <div className="min-w-0 flex-1 font-semibold">
-              {t.rich("done", { unit: done.unit, slot: shortLoc(done.slot), code: (c) => <span className="code">{c}</span> })}
+              {last ? <span className="code">{last}</span> : done && t.rich("done", { unit: done.unit, slot: shortLoc(done.slot), code: (c) => <span className="code">{c}</span> })}
             </div>
           </div>
         </div>

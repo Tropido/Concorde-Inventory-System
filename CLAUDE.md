@@ -20,7 +20,10 @@ Read docs/BLUEPRINT.md (product rules, data model, roadmap) and docs/DESIGN.md (
 
 ## Status
 
-Live on Supabase: login and roles, unit page, rack view (put-away by drag or button), floor map, phone scan → put-away (camera, gun, typed code), worker home greeting and reception count, QR links `/i/<code>`.
-Still sample data from lib/data.ts: dashboard, materials, event detail and report, review queue, pick list, phone inspection, cut wizard (Phases 2–4).
+Live on Supabase (phases 1–3 core): login and roles, dashboard, floor map, rack view, catalogue (receive units, print labels), unit page, materials search, events (create, reservation lines with availability, progress), phone flows (pick, load, return, inspect with photo, put-away, cut wizard), review queue, event report and closing, user admin (Settings).
+Database refusals carry the message key as their `hint` (messages → `errors`); `lib/actions.ts` `fail()` maps them.
+Not built: offline queue, kits, repairs/service orders, exceptions, consumable issue screen, catalogue CSV import and item-type editor, location editor, cycle counts, API v1 (phase 5), English.
+
+Guides: `node --env-file=.env.local scripts/walkthrough.mjs` (app running on :3123) drives a whole event with the five demo accounts and is the end-to-end check; `node scripts/guides.mjs` then builds guides/*.pdf and the video. Demo passwords: guides/accounts.local.md (git-ignored).
 
 Supabase CLI is pinned to v2 (`supabase@2.119.0`): v3 targets the local stack by default.

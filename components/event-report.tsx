@@ -1,46 +1,71 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
-import { Check, FileText, Pencil } from "lucide-react";
-import { Link } from "@/i18n/routing";
-import { Card, DamageChip, GradeBadge, StatusPill, btn, cn } from "@/components/ui";
-import { ITEMS, MIRROR, nameIn, num, tnd, type Grade, type Name, type Tag } from "@/lib/data";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { Check } from "lucide-react";
+import { Link, useRouter } from "@/i18n/routing";
+import { Card, DamageChip, EmptyState, GradeBadge, StatusPill, btn, cn } from "@/components/ui";
+import { closeEvent, decideDamage } from "@/lib/actions";
+import { num, tnd, type Grade, type Tag } from "@/lib/data";
 
-type Charge = { code: string; item: Name; estimated: number; from?: Grade; to?: Grade; tags?: Tag[]; lastSeen?: string };
+export type Charge = {
+  unitId: string;
+  code: string;
+  name: string;
+  estimated: number;
+  /** The saved decision: an amount, null when waived, undefined when not decided yet. */
+  charged: number | null | undefined;
+  from?: Grade;
+  to?: Grade;
+  tags?: Tag[];
+  provisional?: boolean;
+};
 
-const DAMAGES: Charge[] = [
-  { code: MIRROR.code, item: MIRROR.name, from: "B", to: "E", tags: MIRROR.tags, estimated: 480 },
-  { code: "CE-TXT-000231", item: ITEMS.tablecloth, from: "A", to: "D", tags: ["stained", "burnt"], estimated: 85 },
-  { code: "CE-CHR-000377", item: ITEMS.napoleon, from: "B", to: "D", tags: ["wobbly"], estimated: 45 },
-  { code: "CE-TBL-000052", item: ITEMS.roundTable, from: "A", to: "C", tags: ["scratched"], estimated: 60 },
-  { code: "CE-GLS-000614", item: ITEMS.glassCrate, from: "B", to: "C", tags: ["shattered"], estimated: 36 },
-];
-const MISSING: Charge[] = [
-  { code: "CE-CHR-000488", item: ITEMS.napoleon, estimated: 180, lastSeen: "07/11/2026" },
-  { code: "CE-DEC-000077", item: ITEMS.chandelier, estimated: 260, lastSeen: "07/11/2026" },
-];
-const CONSUMABLES: [Name, number, number][] = [
-  [ITEMS.organza, 36, 4.5],
-  [ITEMS.kraft, 20, 1.2],
-];
-const RECEIVED = 2000;
-
-export function EventReport() {
+/** Damages against the dispatch snapshot, missing units, and the deposit decision that closes the event. */
+export function EventReport({
+  eventId,
+  deposit,
+  closed,
+  canManage,
+  damages,
+  missing,
+  consumables,
+}: {
+  eventId: string;
+  deposit: number;
+  closed: boolean;
+  canManage: boolean;
+  damages: Charge[];
+  missing: Charge[];
+  consumables: { name: string; meters: number; price: number }[];
+}) {
   const t = useTranslations("report");
-  const locale = useLocale();
-  // Manager's decision per line: the charged amount, or null when waived.
-  const [charged, setCharged] = useState<Record<string, number | null>>(() => ({
-    ...Object.fromEntries([...DAMAGES, ...MISSING].map((c) => [c.code, c.estimated])),
-    "CE-TBL-000052": null,
-  }));
-  const [locked, setLocked] = useState(false);
+  const e = useTranslations("errors");
+  const router = useRouter();
+  const all = [...damages, ...missing];
+  // Undecided lines start at their estimate.
+  const [charged, setCharged] = useState<Record<string, number | null>>(() => Object.fromEntries(all.map((c) => [c.unitId, c.charged === undefined ? c.estimated : c.charged])));
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const locked = closed || !canManage || pending;
   const deducted = Object.values(charged).reduce<number>((s, v) => s + (v ?? 0), 0);
-  const refunded = Math.max(0, RECEIVED - deducted);
-  const owed = Math.max(0, deducted - RECEIVED);
+  const refunded = Math.max(0, deposit - deducted);
+  const owed = Math.max(0, deducted - deposit);
+  const waiting = damages.some((d) => d.provisional);
+
+  const confirm = () =>
+    startTransition(async () => {
+      for (const c of all) {
+        const r = await decideDamage(eventId, c.unitId, charged[c.unitId]);
+        if (!r.ok) return setError(e(r.error));
+      }
+      const r = await closeEvent(eventId, Math.min(deducted, deposit));
+      setError(r.ok ? null : e(r.error));
+      router.refresh();
+    });
 
   const chargeCell = (c: Charge) => {
-    const v = charged[c.code];
+    const v = charged[c.unitId];
     return (
       <div className="flex items-center justify-end gap-2">
         {v === null ? (
@@ -54,20 +79,17 @@ export function EventReport() {
               inputMode="numeric"
               disabled={locked}
               value={v}
-              onChange={(e) => setCharged({ ...charged, [c.code]: Math.max(0, Number(e.target.value) || 0) })}
+              onChange={(ev) => setCharged({ ...charged, [c.unitId]: Math.max(0, Number(ev.target.value) || 0) })}
               className="h-9 w-28 rounded-control border border-border bg-surface pe-12 ps-3 text-end tabular-nums disabled:bg-bg"
             />
             <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-[12px] text-faint">TND</span>
           </label>
         )}
-        <button
-          type="button"
-          disabled={locked}
-          onClick={() => setCharged({ ...charged, [c.code]: v === null ? c.estimated : null })}
-          className={btn("ghost", "sm", "w-24")}
-        >
-          {v === null ? t("charge") : t("waive")}
-        </button>
+        {!closed && canManage && (
+          <button type="button" disabled={pending} onClick={() => setCharged({ ...charged, [c.unitId]: v === null ? c.estimated : null })} className={btn("ghost", "sm", "w-24")}>
+            {v === null ? t("charge") : t("waive")}
+          </button>
+        )}
       </div>
     );
   };
@@ -76,128 +98,105 @@ export function EventReport() {
     <div className="grid gap-4 xl:grid-cols-3">
       <div className="grid content-start gap-4 xl:col-span-2">
         <Card title={t("damagesTitle")} action={<span className="text-[12.5px] text-faint">{t("damagesHint")}</span>} pad={false}>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px]">
-              <thead>
-                <tr className="border-y border-border bg-bg/60">
-                  {(["unit", "grades", "tags", "estimated", "charged"] as const).map((h) => (
-                    <th key={h} className={cn("label whitespace-nowrap px-4 py-2.5 text-start", (h === "estimated" || h === "charged") && "text-end")}>{t(`col.${h}`)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {DAMAGES.map((c) => (
-                  <tr key={c.code} className="border-b border-border last:border-0">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold" dir="auto">{nameIn(c.item, locale)}</div>
-                      {c.code === MIRROR.code ? (
+          {damages.length === 0 ? (
+            <EmptyState title={t("noDamage")} hint={t("noDamageHint")} />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px]">
+                <thead>
+                  <tr className="border-y border-border bg-bg/60">
+                    {(["unit", "grades", "tags", "estimated", "charged"] as const).map((h) => (
+                      <th key={h} className={cn("label whitespace-nowrap px-4 py-2.5 text-start", (h === "estimated" || h === "charged") && "text-end")}>{t(`col.${h}`)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {damages.map((c) => (
+                    <tr key={c.unitId} className="border-b border-border last:border-0">
+                      <td className="px-4 py-3">
+                        <div className="font-semibold" dir="auto">{c.name}</div>
                         <Link href={`/units/${c.code}`} className="code text-primary hover:underline">{c.code}</Link>
-                      ) : (
-                        <span className="code text-muted">{c.code}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1.5">
-                        <GradeBadge grade={c.from!} variant="letter" />
-                        <span className="inline-block text-faint rtl:-scale-x-100">→</span>
-                        <GradeBadge grade={c.to!} variant="letter" />
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">{c.tags!.map((tag) => <DamageChip key={tag} tag={tag} on />)}</div>
-                    </td>
-                    <td className="px-4 py-3 text-end tabular-nums text-muted">{tnd(c.estimated)}</td>
-                    <td className="px-4 py-3">{chargeCell(c)}</td>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1.5">
+                          <GradeBadge grade={c.from!} variant="letter" />
+                          <span className="inline-block text-faint rtl:-scale-x-100">→</span>
+                          <GradeBadge grade={c.to!} variant="letter" provisional={c.provisional} />
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">{c.tags!.map((tag) => <DamageChip key={tag} tag={tag} on />)}</div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-end tabular-nums text-muted">{tnd(c.estimated)}</td>
+                      <td className="px-4 py-3">{chargeCell(c)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <Card title={t("missingTitle", { n: missing.length })} action={missing.length > 0 && <StatusPill tone="red">{t("missingBadge")}</StatusPill>} pad={false}>
+          {missing.length === 0 ? (
+            <p className="border-t border-border px-5 py-4 text-muted">{t("noMissing")}</p>
+          ) : (
+            <ul className="divide-y divide-border border-t border-border">
+              {missing.map((c) => (
+                <li key={c.unitId} className="flex flex-wrap items-center gap-4 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold" dir="auto">{c.name}</div>
+                    <div className="text-[12.5px] text-faint">
+                      <Link href={`/units/${c.code}`} className="code text-primary hover:underline">{c.code}</Link> · {t("replacement", { amount: tnd(c.estimated) })}
+                    </div>
+                  </div>
+                  {chargeCell(c)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {consumables.length > 0 && (
+          <Card title={t("consumablesTitle")} pad={false}>
+            <table className="w-full">
+              <tbody>
+                {consumables.map((c) => (
+                  <tr key={c.name} className="border-t border-border">
+                    <td className="px-5 py-3" dir="auto">{c.name}</td>
+                    <td className="px-5 py-3 tabular-nums text-muted">{num(c.meters, 1)} m × {num(c.price, 3)} TND</td>
+                    <td className="px-5 py-3 text-end font-semibold tabular-nums">{tnd(c.meters * c.price)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        </Card>
-
-        <Card title={t("missingTitle", { n: MISSING.length })} action={<StatusPill tone="red">{t("missingBadge")}</StatusPill>} pad={false}>
-          <ul className="divide-y divide-border border-t border-border">
-            {MISSING.map((c) => (
-              <li key={c.code} className="flex flex-wrap items-center gap-4 px-5 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold" dir="auto">{nameIn(c.item, locale)}</div>
-                  <div className="text-[12.5px] text-faint">
-                    <span className="code">{c.code}</span> · {t("lastSeen", { date: c.lastSeen! })} · {t("replacement", { amount: tnd(c.estimated) })}
-                  </div>
-                </div>
-                {chargeCell(c)}
-              </li>
-            ))}
-          </ul>
-          <p className="border-t border-border px-5 py-3 text-[12.5px] text-faint">{t("missingRule")}</p>
-        </Card>
-
-        <Card title={t("consumablesTitle")} pad={false}>
-          <table className="w-full">
-            <tbody>
-              {CONSUMABLES.map(([item, m, price]) => (
-                <tr key={item.fr} className="border-t border-border">
-                  <td className="px-5 py-3" dir="auto">{nameIn(item, locale)}</td>
-                  <td className="px-5 py-3 tabular-nums text-muted">{num(m)} m × {num(price, 3)} TND</td>
-                  <td className="px-5 py-3 text-end font-semibold tabular-nums">{tnd(m * price)}</td>
-                </tr>
-              ))}
-              <tr className="border-t border-border bg-bg/60">
-                <td className="px-5 py-3 font-semibold" colSpan={2}>{t("consumablesTotal")}</td>
-                <td className="px-5 py-3 text-end font-semibold tabular-nums">{tnd(CONSUMABLES.reduce((s, [, m, p]) => s + m * p, 0))}</td>
-              </tr>
-            </tbody>
-          </table>
-        </Card>
+          </Card>
+        )}
       </div>
 
       <div className="grid content-start gap-4">
-        <Card title={t("depositTitle")} action={locked ? <StatusPill tone="green">{t("decided")}</StatusPill> : <StatusPill tone="amber">{t("draft")}</StatusPill>}>
+        <Card title={t("depositTitle")} action={<StatusPill tone={closed ? "green" : "amber"}>{t(closed ? "decided" : "draft")}</StatusPill>}>
           <dl className="space-y-2.5">
-            <div className="flex justify-between"><dt className="text-muted">{t("received")}</dt><dd className="font-semibold tabular-nums">{tnd(RECEIVED)}</dd></div>
+            <div className="flex justify-between"><dt className="text-muted">{t("received")}</dt><dd className="font-semibold tabular-nums">{tnd(deposit)}</dd></div>
             <div className="flex justify-between"><dt className="text-muted">{t("deducted")}</dt><dd className="font-semibold tabular-nums text-grade-e-fg">− {tnd(deducted)}</dd></div>
             <div className="flex justify-between border-t border-border pt-2.5">
               <dt className="font-semibold">{t("refunded")}</dt>
               <dd className="text-kpi tabular-nums">{num(refunded)} <span className="text-[15px] font-medium text-muted">TND</span></dd>
             </div>
           </dl>
-          {/* Deducted vs refunded share of the deposit. */}
           <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-neutral-bg" aria-hidden>
-            <span className="bg-grade-e" style={{ flex: Math.min(deducted, RECEIVED) }} />
+            <span className="bg-grade-e" style={{ flex: Math.min(deducted, deposit) }} />
             <span className="bg-primary" style={{ flex: refunded }} />
           </div>
           {owed > 0 && <p className="mt-3 font-semibold text-grade-e-fg">{t("owed", { amount: tnd(owed) })}</p>}
+          {waiting && !closed && <p className="mt-3 rounded-control bg-grade-c-bg p-3 text-[12.5px] text-grade-c-fg">{t("waitingReview")}</p>}
+          {error && <p role="alert" className="mt-3 rounded-control bg-grade-e-bg p-3 font-semibold text-grade-e-fg">{error}</p>}
           <p className="mt-3 text-[12.5px] text-faint">{t("erpNote")}</p>
-          {locked ? (
-            <button type="button" className={btn("secondary", "md", "mt-4 w-full")} onClick={() => setLocked(false)}>
-              <Pencil className="size-4" aria-hidden /> {t("edit")}
-            </button>
-          ) : (
-            <button type="button" className={btn("primary", "md", "mt-4 w-full")} onClick={() => setLocked(true)}>
+          {!closed && canManage && (
+            <button type="button" disabled={pending} className={btn("primary", "md", "mt-4 w-full")} onClick={confirm}>
               <Check className="size-4" aria-hidden /> {t("confirm")}
             </button>
           )}
-        </Card>
-
-        <Card title={t("documents")} pad={false}>
-          <ul className="divide-y divide-border border-t border-border">
-            {(
-              [
-                ["deliveryNote", "07/11/2026", "green"],
-                ["returnNote", "10/11/2026", "green"],
-                ["reportPdf", "—", "amber"],
-              ] as const
-            ).map(([k, date, tone]) => (
-              <li key={k} className="flex items-center gap-3 px-5 py-3">
-                <span className="grid size-9 place-items-center rounded-control bg-bg text-muted"><FileText className="size-4" aria-hidden /></span>
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{t(`doc.${k}`)}</div>
-                  <div className="text-[12.5px] text-faint">PDF · {date}</div>
-                </div>
-                <StatusPill tone={tone}>{t(tone === "green" ? "generated" : "draft")}</StatusPill>
-              </li>
-            ))}
-          </ul>
         </Card>
       </div>
     </div>

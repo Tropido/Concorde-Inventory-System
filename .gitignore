@@ -4,3 +4,9 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
+graphify-out/
+.agents/
+.claude/
+skills-lock.json
+guides/accounts.local.md
+guides/video-raw/

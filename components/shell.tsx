@@ -3,13 +3,12 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import {
-  Bell, Boxes, CalendarDays, ClipboardCheck, FileText, Languages, LayoutDashboard, LogOut, Map, Package,
+  Bell, Boxes, CalendarDays, ClipboardCheck, Languages, LayoutDashboard, LogOut, Map, Package,
   Palette, Ruler, Search, Settings, Smartphone, TriangleAlert, Warehouse, Wrench, type LucideIcon,
 } from "lucide-react";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { Avatar, cn } from "@/components/ui";
 import { signOut } from "@/lib/actions";
-import { EVENTS } from "@/lib/data";
 import type { Database } from "@/lib/supabase/database.types";
 import type fr from "@/messages/fr.json";
 
@@ -24,14 +23,14 @@ const NAV: { group: NavKey; items: Item[] }[] = [
     group: "warehouse",
     items: [
       { key: "map", icon: Map, href: "/map" },
-      { key: "racks", icon: Warehouse, href: "/racks", match: "/racks" },
-      { key: "units", icon: Package, href: "/units/CE-MIR-000198", match: "/units" },
+      { key: "racks", icon: Warehouse, href: "/racks" },
+      { key: "catalog", icon: Package, href: "/catalog", match: "/catalog" },
     ],
   },
   {
     group: "events",
     items: [
-      { key: "events", icon: CalendarDays, href: `/events/${EVENTS.benSalah.id}`, match: "/events" },
+      { key: "events", icon: CalendarDays, href: "/events" },
       { key: "kits", icon: Boxes },
     ],
   },
@@ -39,18 +38,12 @@ const NAV: { group: NavKey; items: Item[] }[] = [
   {
     group: "workshop",
     items: [
-      { key: "inspections", icon: ClipboardCheck, href: "/inspections", badge: 14 },
+      { key: "inspections", icon: ClipboardCheck, href: "/inspections" },
       { key: "repairs", icon: Wrench },
     ],
   },
-  {
-    group: "reports",
-    items: [
-      { key: "report", icon: FileText, href: `/events/${EVENTS.trabelsi.id}/report` },
-      { key: "exceptions", icon: TriangleAlert },
-    ],
-  },
-  { group: "settings", items: [{ key: "settings", icon: Settings }] },
+  { group: "reports", items: [{ key: "exceptions", icon: TriangleAlert }] },
+  { group: "settings", items: [{ key: "settings", icon: Settings, href: "/settings" }] },
 ];
 
 export function Sidebar() {
@@ -62,7 +55,7 @@ export function Sidebar() {
     .sort((a, b) => (b.match ?? b.href)!.length - (a.match ?? a.href)!.length)[0]?.key;
 
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-e border-border bg-surface lg:flex">
+    <aside className="sticky top-0 hidden h-dvh print:!hidden w-64 shrink-0 flex-col border-e border-border bg-surface lg:flex">
       <div className="flex items-center gap-3 px-5 py-5">
         <span className="grid size-9 place-items-center rounded-control bg-primary text-[13px] font-bold text-white">CS</span>
         <div className="leading-tight">
@@ -146,7 +139,7 @@ export function TopBar({ user, today }: { user: { name: string; role: AppRole };
   const router = useRouter();
   const [q, setQ] = useState("");
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-4 border-b border-border bg-surface/95 px-6 backdrop-blur">
+    <header className="sticky top-0 z-20 flex h-16 print:hidden items-center gap-4 border-b border-border bg-surface/95 px-6 backdrop-blur">
       <form
         role="search"
         className="relative w-full max-w-md"

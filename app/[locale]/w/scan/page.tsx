@@ -1,24 +1,39 @@
-import { setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Scanner } from "@/components/scanner";
 import { nameIn } from "@/lib/data";
 import { suggestSlot, unitByCode } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
+
+const MODES = ["pick", "dispatch", "return"] as const;
 
 export default async function ScanPage({
   params,
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ unit?: string; done?: string; slot?: string }>;
+  searchParams: Promise<{ unit?: string; done?: string; slot?: string; mode?: string; event?: string }>;
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const { unit: unitCode, done, slot } = await searchParams;
+  const { unit: unitCode, done, slot, mode, event } = await searchParams;
+  const supabase = await createClient();
+
+  // ?mode=pick|dispatch|return: every unit scan is recorded at once (pick list, truck, return dock).
+  const kind = MODES.find((m) => m === mode);
+  if (kind) {
+    const t = await getTranslations("worker.scan");
+    const { data: e } = event ? await supabase.from("event").select("code, name").eq("code", event.toUpperCase()).maybeSingle() : { data: null };
+    return (
+      <Scanner
+        key={`${kind}${e?.code}`}
+        mode={{ kind, event: e?.code, title: e ? `${t(`mode.${kind}`)} · ${e.name}` : t(`mode.${kind}`), hint: t(`modeHint.${kind}`), back: e ? `/w/pick?event=${e.code}` : "/w" }}
+      />
+    );
+  }
 
   // ?unit=… is the second half of a put-away: the next scan must be a slot.
   let target;
   if (unitCode) {
-    const supabase = await createClient();
     const unit = await unitByCode(supabase, unitCode);
     if (unit?.item_type) {
       target = { code: unit.code, name: nameIn({ fr: unit.item_type.name_fr, ar: unit.item_type.name_ar ?? undefined }, locale), suggested: await suggestSlot(supabase, unit.id) };
