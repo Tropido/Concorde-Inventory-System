@@ -3,6 +3,8 @@
 // Usage: node --env-file=.env.local scripts/walkthrough.mjs [baseUrl]   (needs guides/accounts.local.md)
 // Browser: the installed Microsoft Edge by default (no Playwright download). PLAYWRIGHT_CHANNEL=chromium
 // uses Playwright's own Chromium instead, after `npx playwright install chromium`.
+// VIDEO=1 also records the screen videos for the overview film (needs Playwright's ffmpeg:
+// `npx playwright install ffmpeg`); without it only the screenshots are taken.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { createClient } from "@supabase/supabase-js";
@@ -10,8 +12,9 @@ import { createClient } from "@supabase/supabase-js";
 const BASE = process.argv[2] ?? "http://localhost:3123";
 const OUT = "guides/shots";
 const VID = "guides/video-raw";
+const VIDEO = process.env.VIDEO === "1";
 rmSync(OUT, { recursive: true, force: true });
-rmSync(VID, { recursive: true, force: true });
+if (VIDEO) rmSync(VID, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 const accounts = Object.fromEntries(
@@ -30,7 +33,7 @@ const PHONE = { width: 390, height: 844 };
 
 /** One signed-in browser per role; `steps` gets helpers that caption, pause and screenshot. */
 async function as(role, viewport, name, steps) {
-  const context = await browser.newContext({ viewport, locale: "fr-FR", recordVideo: { dir: VID, size: viewport }, isMobile: viewport === PHONE, hasTouch: viewport === PHONE });
+  const context = await browser.newContext({ viewport, locale: "fr-FR", recordVideo: VIDEO ? { dir: VID, size: viewport } : undefined, isMobile: viewport === PHONE, hasTouch: viewport === PHONE });
   const page = await context.newPage();
   page.on("pageerror", (e) => failures.push(`${name}: page error ${e.message}`));
   let text = "";
@@ -72,7 +75,7 @@ async function as(role, viewport, name, steps) {
   }
   const video = page.video();
   await context.close();
-  renameSync(await video.path(), `${VID}/${name}.webm`);
+  if (video) renameSync(await video.path(), `${VID}/${name}.webm`);
   console.log("done", name);
 }
 
@@ -81,7 +84,8 @@ const { data: chairType } = await db.from("item_type").select("id").eq("name_fr"
 const { data: mirrorType } = await db.from("item_type").select("id").eq("name_fr", "Miroir biseauté 120×80").single();
 const pickable = (type, n) => db.from("unit").select("code").eq("item_type_id", type).eq("status", "available").eq("grade_provisional", false).lte("grade", "B").order("code").limit(n);
 const chairs = (await pickable(chairType.id, 4)).data.map((u) => u.code);
-const mirror = (await pickable(mirrorType.id, 1)).data[0].code;
+// A full-size mirror: offcuts of earlier cuts keep the same item type with a smaller size.
+const mirror = (await pickable(mirrorType.id, 1).or("length_mm.is.null,length_mm.eq.1200")).data[0].code;
 const units = [...chairs, mirror];
 const badChair = chairs[3];
 console.log("units", units.join(" "));
@@ -238,7 +242,9 @@ await as("team_lead", DESKTOP, "team-lead", async ({ page, go, say, shot, step }
     await go("/fr/inspections");
     await say("Chef d’équipe · revue du soir : chaque note baissée attend une décision");
     await shot("l-review");
-    for (const code of [mirror, badChair, "CE-MIR-000198"]) {
+    // The seeded mirror's inspection is only in the queue until a first run approves it.
+    const seeded = (await page.locator("tr", { hasText: "CE-MIR-000198" }).count()) ? ["CE-MIR-000198"] : [];
+    for (const code of [mirror, badChair, ...seeded]) {
       await page.locator("tr", { hasText: code }).getByRole("button", { name: "Valider" }).click();
       await page.locator("tr", { hasText: code }).waitFor({ state: "detached" });
     }
@@ -249,11 +255,26 @@ await as("team_lead", DESKTOP, "team-lead", async ({ page, go, say, shot, step }
     await page.setViewportSize(PHONE);
     await go(`/fr/w/cut?code=${mirror}`);
     await say("Le miroir cassé devient des pièces plus petites à relouer");
-    await page.locator("select").selectOption({ label: "Miroir 60×40" });
-    await page.getByRole("button", { name: "Plus" }).click();
-    await page.getByRole("radio", { name: /Chute stockée/ }).click();
+    await page.getByRole("button", { name: "Suivant" }).click();
+    // Damage: the broken top-right corner, tapped on the plan (mm → screen).
+    await page.getByRole("radio", { name: "Coin cassé" }).click();
+    const plan = page.locator('svg[aria-label="Plan de découpe à l’échelle"]');
+    const [x, y] = await plan.evaluate((s) => {
+      const p = s.createSVGPoint();
+      p.x = 1150;
+      p.y = 50;
+      const q = p.matrixTransform(s.getScreenCTM());
+      return [q.x, q.y];
+    });
+    await page.mouse.click(x, y);
+    await say("Marquer le coin cassé : la zone hachurée et sa marge ne serviront pas");
+    await shot("l-cut-damage");
+    await page.getByRole("button", { name: "Suivant" }).click();
+    await page.getByRole("button", { name: "Plan automatique" }).click();
+    await say("Le plan automatique contourne le dommage et reprend les tailles du catalogue");
     await shot("l-cut");
-    await page.getByRole("button", { name: /Découper/ }).click();
+    await page.getByRole("button", { name: "Suivant" }).click();
+    await page.getByRole("button", { name: /^Découper/ }).click();
     await page.getByText("Découpe enregistrée").waitFor();
     await say("Chaque nouvelle pièce garde un lien vers la pièce d’origine");
     await shot("l-cut-done");

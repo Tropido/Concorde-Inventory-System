@@ -16,14 +16,16 @@ Read docs/BLUEPRINT.md (product rules, data model, roadmap) and docs/DESIGN.md (
 
 ## Commands
 
-`npm run dev` · `npm run typecheck` · `npm test` · `npm run db:push` · `npm run db:types` (after every migration) · `npm run db:seed` · `npm run db:query -- "select …"` · `npm run user:create -- --email … --password … --name … --role …`
+`npm run dev` · `npm run tunnel` (HTTPS for a phone) · `npm run clean` (build output) · `npm run typecheck` · `npm test` · `npm run db:push` · `npm run db:types` (after every migration) · `npm run db:seed` · `npm run db:query -- "select …"` · `npm run user:create -- --email … --password … --name … --role …`
 
 ## Status
 
 Live on Supabase (phases 1–3 core): login and roles, dashboard, floor map, rack view, catalogue (receive units, print labels), unit page, materials search, events (create, reservation lines with availability, progress), phone flows (pick, load, return, inspect with photo, put-away, cut wizard), review queue, event report and closing, user admin (Settings).
 Database refusals carry the message key as their `hint` (messages → `errors`); `lib/actions.ts` `fail()` maps them.
-Not built: offline queue, kits, repairs/service orders, exceptions, consumable issue screen, catalogue CSV import and item-type editor, location editor, cycle counts, API v1 (phase 5), English.
+Camera scanning works on iPhone Safari: zxing-wasm decoder self-hosted from public/zxing (copied by predev/prebuild), native BarcodeDetector where it exists; states, lifecycle and the gun buffer are pure logic in `lib/camera.ts`. Phones need HTTPS: `npm run tunnel` (Cloudflare quick tunnel) next to `npm run dev`; `?debug=1` shows the camera diagnostics. Tested in Edge with a fake camera only; the real-iPhone checklist is in docs/SETUP.md, Android tuning comes later.
+Cut wizard: damage, guillotine cuts from points, auto-plan, piece assignment, optional photo straightened by its 4 corners; geometry in `lib/cut.ts`, plan stored in `transformation` via `cut_unit(…, p_plan)`, drawn on unit pages. Test pieces: `node --env-file=.env.local scripts/test-pieces.mjs` (guides/test-pieces).
+Not built: offline queue, kits, repairs/service orders, exceptions, consumable issue screen, catalogue CSV import and item-type editor (cut margin and kerf per category are set in SQL), location editor, cycle counts, API v1 (phase 5), English.
 
-Guides: `node --env-file=.env.local scripts/walkthrough.mjs` (app running on :3123) drives a whole event with the five demo accounts and is the end-to-end check; `node scripts/guides.mjs` then builds guides/*.pdf and the video. Demo passwords: guides/accounts.local.md (git-ignored).
+Guides: `node --env-file=.env.local scripts/walkthrough.mjs` (app running on :3123, e.g. `npx next start -p 3123`) drives a whole event with the five demo accounts and is the end-to-end check; `node scripts/guides.mjs` then builds guides/*.pdf, plus the video when ffmpeg is on PATH and the walkthrough ran with `VIDEO=1`. Both use the installed Edge. Demo passwords: guides/accounts.local.md (git-ignored). New PC: docs/SETUP.md.
 
 Supabase CLI is pinned to v2 (`supabase@2.119.0`): v3 targets the local stack by default.

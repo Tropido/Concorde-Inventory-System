@@ -128,13 +128,13 @@ A transformation turns one or more pieces into new, smaller rentable pieces, so 
 
 **The cut wizard (phone)**
 
-1. Scan the parent piece(s).
-2. Choose the kind and the reason (linked to the inspection or the event).
-3. Add the children: item type, dimensions, quantity, grade.
-4. Record the leftover: a stored offcut (with dimensions) or waste (area).
+1. **Piece.** Scan the parent piece (camera or gun) or type its code. Optionally photograph it: the worker drags 4 handles onto its corners and the photo is straightened onto the outline, drawn to scale.
+2. **Damage.** Mark what is broken: freehand or tapped line, or a preset (broken corner, chipped edge, crack across, hole). A safety margin surrounds it (default per material on the category, editable for the cut).
+3. **Cuts.** Straight guillotine cuts, as a saw makes them. A tap drops a point; a vertical and a horizontal line run from it to the edges of the current piece or the cuts already placed. Each line can be switched off, the point dragged (5 mm snap) or set to the millimetre. Blade width (kerf) per material. **Auto-plan** cuts the damage away and fills the clean parts with catalogue sizes of the same material, largest first; the worker adjusts it.
+4. **Pieces.** Each rectangle becomes a child (item type and grade), a stored offcut, or waste. A rectangle that touches the damage zone is always waste. Live count, usable m² and waste m².
 5. Print the new labels and put the pieces away.
 
-The parent's status becomes "transformed"; its record stays. Each child points to its parent, so every piece has a family tree back to the original sheet or board.
+The parent's status becomes "transformed"; its record stays. Each child points to its parent, so every piece has a family tree back to the original sheet or board. The plan (damage, margin, cuts, kerf, rectangles with their new codes, photo) is stored in `transformation` next to the cut movement and drawn on the unit page of the parent and of each child.
 
 **Event-made pieces** keep a "made for" record: event type, theme, colour or finish, dimensions and a photo. A future event can search "wood plaque, at least 60×40, white" and reuse them.
 

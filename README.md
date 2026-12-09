@@ -36,6 +36,14 @@ Without hot reload: push a branch and open its Vercel preview URL, which is HTTP
 
 Add `?debug=1` to a scan URL to show the camera diagnostics panel (always shown under `npm run dev`). The iPhone test checklist is in [docs/SETUP.md](docs/SETUP.md#5-iphone-test-checklist).
 
+## Test pieces for the cut wizard
+
+```sh
+node --env-file=.env.local scripts/test-pieces.mjs
+```
+
+Creates real-size glass, mirror and wood item types and a few damaged pieces (once; codes in `guides/test-pieces/pieces.json`), then draws each piece flat and as an angled photo. Open `guides/test-pieces/index.html` on the PC: scan a QR from **Découpe › Scanner avec la caméra** on the phone, photograph the angled picture, place its 4 corners, mark the damage you see and cut. Units are never deleted, so only run it on a test database.
+
 ## Check
 
 ```sh
@@ -44,4 +52,4 @@ npm run typecheck && npm test && npm run build
 
 ## Guides
 
-One PDF per role and a short overview video are in [guides/](guides/): admin, manager, team lead (chef d’équipe), worker (ouvrier), viewer (lecture seule). They are rebuilt from the real app with `scripts/walkthrough.mjs` then `scripts/guides.mjs`.
+One PDF per role and a short overview video are in [guides/](guides/): admin, manager, team lead (chef d’équipe), worker (ouvrier), viewer (lecture seule). They are rebuilt from the real app with `scripts/walkthrough.mjs` (app on port 3123) then `scripts/guides.mjs`, in the installed Edge. The video also needs `VIDEO=1` on the walkthrough and ffmpeg on PATH (see [docs/SETUP.md](docs/SETUP.md)).

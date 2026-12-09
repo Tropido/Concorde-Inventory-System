@@ -143,8 +143,42 @@ Have ready: one printed label, the same label on another screen (open `/fr/units
 
 If something fails, open the debug panel and send me a screenshot of it: state, decoder, constraints, settings, last error and the event list are what I need.
 
-## 6. Next coding PC (left out on purpose here)
+Cut wizard on the iPhone, with the test pieces (`guides/test-pieces/index.html` open on the PC):
 
-- Playwright's own Chromium: `npx playwright install chromium` (about 150 MB), then `PLAYWRIGHT_CHANNEL=chromium` for the scripts. Without it they use Edge.
-- ffmpeg on PATH (`winget install Gyan.FFmpeg`, about 200 MB) for the overview video. Without it `scripts/guides.mjs` builds the PDFs only.
-- Guide rebuild: with the app running on port 3123, `node --env-file=.env.local scripts/walkthrough.mjs`, then `node scripts/guides.mjs`.
+| # | Do | Expect |
+| --- | --- | --- |
+| 18 | Découpe › Scanner avec la caméra › aim at a test piece's QR | The wizard opens on that piece (size and grade shown). |
+| 19 | Prendre une photo of the angled picture, drag 1–4 onto its corners, Redresser | A straight picture with the piece's proportions; it shows behind the plan in the next steps. |
+| 20 | Dommage: trace the crack with a finger; try Coin cassé, Bord ébréché, Trou | The page never scrolls while drawing; the hatched zone includes the margin. Undo/Rétablir work. |
+| 21 | Pinch and drag with two fingers on the plan | The plan zooms and pans; Safari's page zoom does not move. The ⤢ button recentres. |
+| 22 | Découpes: tap inside the piece, drag the point, type X/Y, switch a line off | Lines stop at the edges or earlier cuts; 5 mm steps when dragging; no zoom when focusing a field. |
+| 23 | Plan automatique, then Pièces | Damaged rectangles are waste and cannot be changed; the others are catalogue pieces or offcuts. |
+| 24 | Découper, then Imprimer les étiquettes | New codes listed; on the PC the parent's unit page shows the plan, each child's page highlights its own rectangle. |
+| 25 | The confirm bar on an iPhone with a home bar | Buttons sit above the home indicator. |
+
+## 6. Graphify status on this PC
+
+Not installed: you chose Python 3.15.3, and graphify's `tree-sitter` has no 3.15 wheel yet. `graphify-out/` is still the copy from the old PC (its `.graphify_python` points to `C:\Users\CEO\…`). Install it with the commands in §4 on the next PC, or here once tree-sitter ships 3.15 wheels.
+
+## 7. Android next
+
+Kept generic in the code, not tested or tuned yet. Next session, on Android Chrome:
+
+- Native `BarcodeDetector` path (debug panel shows `decoder native`): read speed and rate on printed and on-screen labels; compare with the wasm path (force it by testing in Firefox).
+- Torch button: shows only when the track supports it; check it turns on and off, and goes off when leaving the screen.
+- Camera switch on phones with several rear lenses (wide, ultra-wide, macro): which one starts by default, and whether `facingMode: environment` picks a lens that focuses close enough for 25 mm labels.
+- Continuous focus (`focusMode: continuous`) honoured or not; tap-to-focus if needed.
+- Vibration patterns (ok: one short buzz, refused: two) and the beep without a first tap.
+- Permission denied path: the hint names Chrome's site settings; check the wording against the real menus.
+- Installed PWA (Add to Home screen): camera permission persistence, start URL `/w`, theme colour.
+- Bluetooth gun on Android: keystroke speed (the 80 ms burst rule) and the on-screen keyboard not popping up.
+- Cut wizard: pinch zoom and pan, drawing, 48 px handles, photo capture and straightening speed on a mid-range phone.
+- Low-end phones: decode interval (220 ms) and crop size (640 px) against CPU and battery.
+
+## 8. Next coding PC (left out on purpose here)
+
+- Playwright's own Chromium and ffmpeg: `npx playwright install chromium ffmpeg` (about 160 MB), then `PLAYWRIGHT_CHANNEL=chromium` for the scripts. Without it they use Edge, and the walkthrough records no video.
+- System ffmpeg on PATH (`winget install Gyan.FFmpeg`, about 200 MB) for the overview video. Without it `scripts/guides.mjs` builds the PDFs only.
+- Guide rebuild with video: app running on port 3123 (`npm run build`, then `npx next start -p 3123`), `VIDEO=1 node --env-file=.env.local scripts/walkthrough.mjs`, then `node scripts/guides.mjs`.
+- Graphify: see §4 and §6.
+- The walkthrough writes a whole event to the database each run (an event, reservations, movements, a cut mirror). Run it on a test project.

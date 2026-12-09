@@ -383,12 +383,13 @@ export function CutWizard({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       />
-      <button type="button" onClick={() => setVb(fit)} aria-label={t("fit")} className="absolute end-2 top-2 grid size-11 place-items-center rounded-control bg-surface/90 shadow-card">
-        <Expand className="size-5" aria-hidden />
-      </button>
-      <div className="flex items-center justify-between gap-2 px-3 py-2 text-[12px] text-faint">
-        <span dir="ltr">{sheet.l} × {sheet.w}{parent.t ? ` × ${parent.t}` : ""} mm</span>
-        <span className="flex items-center gap-1"><Hand className="size-3.5" aria-hidden /> {t("zoomHint")}</span>
+      {/* Below the drawing, not over it: a button on the plan would hide a corner from taps. */}
+      <div className="flex items-center gap-2 border-t border-border py-1 ps-3 pe-1 text-[12px] text-faint">
+        <span className="shrink-0" dir="ltr">{sheet.l} × {sheet.w}{parent.t ? ` × ${parent.t}` : ""} mm</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1"><Hand className="size-3.5 shrink-0" aria-hidden /> {t("zoomHint")}</span>
+        <button type="button" onClick={() => setVb(fit)} aria-label={t("fit")} className="grid size-12 shrink-0 place-items-center rounded-control text-muted hover:bg-bg">
+          <Expand className="size-5" aria-hidden />
+        </button>
       </div>
     </div>
   );
