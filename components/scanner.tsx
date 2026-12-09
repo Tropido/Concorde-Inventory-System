@@ -28,7 +28,10 @@ export function Scanner({
   target,
   done,
   mode,
+  forward,
 }: {
+  /** Another screen asked for a unit: the scanned code opens `href?code=…` (cut wizard). */
+  forward?: { href: string; title: string; back: string };
   target?: { code: string; name: string; suggested: string | null };
   done?: { unit: string; slot: string };
   /** Pick, dispatch or return: every unit scan is recorded at once and the scanner stays open. */
@@ -98,7 +101,16 @@ export function Scanner({
     }
     seen.current = { code, at: now };
     setError(null);
-    if (!isLocationCode(code) && mode) {
+    if (forward) {
+      if (isLocationCode(code)) {
+        signal(false);
+        setError(t("scanUnitFirst"));
+        return;
+      }
+      busy.current = true;
+      signal(true);
+      router.push(`${forward.href}?code=${code}`);
+    } else if (!isLocationCode(code) && mode) {
       busy.current = true;
       startTransition(async () => {
         const r = await move(crypto.randomUUID(), code, mode.kind, { event: mode.event });
@@ -370,7 +382,7 @@ export function Scanner({
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-[#0e1512] text-white">
-      <MobileHeader title={mode?.title ?? (target ? t("titleSlot") : t("title"))} dark back={mode?.back ?? (target ? `/w/scan/ok?code=${target.code}` : "/w")} />
+      <MobileHeader title={forward?.title ?? mode?.title ?? (target ? t("titleSlot") : t("title"))} dark back={forward?.back ?? mode?.back ?? (target ? `/w/scan/ok?code=${target.code}` : "/w")} />
 
       {target && (
         <div className="mx-4 mb-3 rounded-mcard bg-white/10 p-3.5">

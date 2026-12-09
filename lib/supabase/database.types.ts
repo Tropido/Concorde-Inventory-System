@@ -163,13 +163,13 @@ isOneToOne: false
                   ]
                 },"item_category": {
                   Row: {
-                    "code_prefix": string,"created_at": string,"id": string,"last_number": number,"name_ar": string | null,"name_en": string | null,"name_fr": string
+                    "code_prefix": string,"created_at": string,"cut_margin_mm": number,"id": string,"kerf_mm": number,"last_number": number,"name_ar": string | null,"name_en": string | null,"name_fr": string
                   }
                   Insert: {
-                    "code_prefix": string,"created_at"?: string,"id"?: string,"last_number"?: number,"name_ar"?: string | null,"name_en"?: string | null,"name_fr": string
+                    "code_prefix": string,"created_at"?: string,"cut_margin_mm"?: number,"id"?: string,"kerf_mm"?: number,"last_number"?: number,"name_ar"?: string | null,"name_en"?: string | null,"name_fr": string
                   }
                   Update: {
-                    "code_prefix"?: string,"created_at"?: string,"id"?: string,"last_number"?: number,"name_ar"?: string | null,"name_en"?: string | null,"name_fr"?: string
+                    "code_prefix"?: string,"created_at"?: string,"cut_margin_mm"?: number,"id"?: string,"kerf_mm"?: number,"last_number"?: number,"name_ar"?: string | null,"name_en"?: string | null,"name_fr"?: string
                   }
                   Relationships: [
                     
@@ -329,6 +329,37 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"transformation": {
+                  Row: {
+                    "created_at": string,"id": string,"operator_id": string | null,"parent_unit_id": string,"photo_path": string | null,"plan": NonNullable<Json>,"usable_mm2": number,"waste_mm2": number
+                  }
+                  Insert: {
+                    "created_at"?: string,"id": string,"operator_id"?: string | null,"parent_unit_id": string,"photo_path"?: string | null,"plan": NonNullable<Json>,"usable_mm2": number,"waste_mm2": number
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"operator_id"?: string | null,"parent_unit_id"?: string,"photo_path"?: string | null,"plan"?: NonNullable<Json>,"usable_mm2"?: number,"waste_mm2"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "transformation_operator_id_fkey"
+      columns: ["operator_id"]
+isOneToOne: false
+      referencedRelation: "app_user"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "transformation_parent_unit_id_fkey"
+      columns: ["parent_unit_id"]
+isOneToOne: true
+      referencedRelation: "inspection_queue"
+      referencedColumns: ["unit_id"]
+    },{
+      foreignKeyName: "transformation_parent_unit_id_fkey"
+      columns: ["parent_unit_id"]
+isOneToOne: true
+      referencedRelation: "unit"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"unit": {
                   Row: {
                     "acquired_at": string | null,"code": string,"contents_count": number | null,"cost_tnd": number | null,"created_at": string,"damage_tags": (Database["public"]['Enums']["damage_tag"])[],"event_id": string | null,"grade": Database["public"]['Enums']["grade"],"grade_provisional": boolean,"id": string,"is_offcut": boolean,"item_type_id": string,"length_mm": number | null,"location_id": string,"owner": string,"parent_unit_id": string | null,"remaining_length_m": number | null,"status": Database["public"]['Enums']["unit_status"],"thickness_mm": number | null,"width_mm": number | null
@@ -443,7 +474,7 @@ isOneToOne: false
           }
           Functions: {
             "cut_unit":
-{ Args: { "p_children": Json,"p_id": string,"p_parent": string }; Returns: string[]
+{ Args: { "p_children": Json,"p_id": string,"p_parent": string,"p_plan"?: Json }; Returns: string[]
                            },
 "suggest_slot":
 { Args: { "p_unit": string }; Returns: {

@@ -120,7 +120,7 @@ export function DamageChip({
 /* ---------- Buttons ---------- */
 
 type Variant = "primary" | "secondary" | "danger" | "ghost" | "dangerGhost";
-type Size = "sm" | "md" | "lg" | "xl" | "icon";
+type Size = "sm" | "md" | "tap" | "lg" | "xl" | "icon";
 /** `extra` is for layout (width, margin) only: it cannot override colour, height or padding set here. */
 export function btn(variant: Variant = "primary", size: Size = "md", extra?: string) {
   return cn(
@@ -136,6 +136,8 @@ export function btn(variant: Variant = "primary", size: Size = "md", extra?: str
       icon: "size-10 shrink-0 rounded-control",
       sm: "h-8 rounded-control px-3 text-[13px]",
       md: "h-10 rounded-control px-4",
+      tap: "h-12 rounded-control px-4", // phone secondary actions: 48 px touch target
+
       lg: "h-16 rounded-mcard px-5 text-mbutton",
       xl: "h-[76px] rounded-mcard px-6 text-[20px] font-bold",
     }[size],

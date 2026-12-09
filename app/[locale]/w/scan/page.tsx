@@ -11,11 +11,18 @@ export default async function ScanPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ unit?: string; done?: string; slot?: string; mode?: string; event?: string }>;
+  searchParams: Promise<{ unit?: string; done?: string; slot?: string; mode?: string; event?: string; for?: string }>;
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const { unit: unitCode, done, slot, mode, event } = await searchParams;
+  const { unit: unitCode, done, slot, mode, event, for: purpose } = await searchParams;
+
+  // ?for=cut: the scanned piece opens the cut wizard.
+  if (purpose === "cut") {
+    const t = await getTranslations("worker.cut");
+    return <Scanner key="cut" forward={{ href: "/w/cut", title: t("askTitle"), back: "/w/cut" }} />;
+  }
+
   const supabase = await createClient();
 
   // ?mode=pick|dispatch|return: every unit scan is recorded at once (pick list, truck, return dock).

@@ -1,5 +1,6 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ScanLine } from "lucide-react";
+import { Link } from "@/i18n/routing";
 import { CutWizard } from "@/components/cut-wizard";
 import { btn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
@@ -19,7 +20,11 @@ export default async function CutPage({ params, searchParams }: { params: Promis
   const name = (x: { name_fr: string; name_ar: string | null }) => nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale);
 
   const { data: u } = code
-    ? await supabase.from("unit").select("code, grade, grade_provisional, status, length_mm, width_mm, thickness_mm, item_type(id, name_fr, name_ar, category_id, tracking_mode, length_mm, width_mm, thickness_mm)").eq("code", code).maybeSingle()
+    ? await supabase
+        .from("unit")
+        .select("code, grade, grade_provisional, status, length_mm, width_mm, thickness_mm, item_type(id, name_fr, name_ar, category_id, tracking_mode, length_mm, width_mm, thickness_mm, item_category(cut_margin_mm, kerf_mm))")
+        .eq("code", code)
+        .maybeSingle()
     : { data: null };
   const type = u?.item_type;
   const L = u?.length_mm ?? type?.length_mm;
@@ -34,6 +39,7 @@ export default async function CutPage({ params, searchParams }: { params: Promis
         key={u.code}
         parent={{ code: u.code, name: name(type), typeId: type.id, l: Math.max(L, W), w: Math.min(L, W), t: u.thickness_mm ?? type.thickness_mm, grade: u.grade }}
         types={(types ?? []).map((x) => ({ id: x.id, name: name(x), l: x.length_mm, w: x.width_mm }))}
+        defaults={{ margin: type.item_category?.cut_margin_mm ?? 10, kerf: Number(type.item_category?.kerf_mm ?? 0) }}
       />
     );
   }
@@ -51,6 +57,9 @@ export default async function CutPage({ params, searchParams }: { params: Promis
         )}
         <input name="code" defaultValue={raw ?? ""} required autoFocus placeholder="CE-MIR-000198" aria-label={t("askTitle")} dir="ltr" autoCapitalize="characters" className="mt-5 h-16 w-full rounded-control border border-border bg-surface px-4 font-mono text-[18px]" />
         <button type="submit" className={btn("primary", "lg", "mt-4 w-full")}>{t("askGo")}</button>
+        <Link href="/w/scan?for=cut" className={btn("secondary", "lg", "mt-3 w-full")}>
+          <ScanLine className="size-6" aria-hidden /> {t("askScan")}
+        </Link>
       </form>
     </>
   );

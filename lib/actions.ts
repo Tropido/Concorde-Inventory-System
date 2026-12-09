@@ -10,6 +10,7 @@ import fr from "@/messages/fr.json";
 type ErrorKey = keyof typeof fr.errors;
 export type Result = { ok: true } | { ok: false; error: ErrorKey };
 type Enums = Database["public"]["Enums"];
+type Json = Database["public"]["Tables"]["transformation"]["Row"]["plan"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const locales = ["fr", "ar"];
@@ -228,16 +229,43 @@ export async function closeEvent(eventId: string, deducted: number): Promise<Res
 
 /* ---------------------------------------------------------------- cutting */
 
-export type CutChild = { item_type_id: string; length_mm: number; width_mm: number; grade: Grade; qty: number; offcut: boolean };
+/**
+ * Cut from the wizard's plan. Fields: id (client UUID, also the plan's id), parent (code), plan (JSON,
+ * see lib/cut.ts), photo (optional JPEG, straightened and compressed on the phone).
+ * The database checks the plan and fills in the new codes (cut_unit).
+ */
+export async function cutWithPlan(form: FormData): Promise<Result & { codes?: string[] }> {
+  const id = text(form, "id");
+  const raw = String(form.get("plan") ?? "");
+  const photo = form.get("photo");
+  if (!UUID.test(id) || raw.length > 60_000) return { ok: false, error: "badPlan" };
+  let plan: Record<string, unknown>;
+  try {
+    plan = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: "badPlan" };
+  }
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return { ok: false, error: "badPlan" };
+  if (photo instanceof File && photo.size > 0 && (photo.size > 1_500_000 || !photo.type.startsWith("image/"))) return { ok: false, error: "photoTooBig" };
 
-export async function cut(id: string, parentCode: string, children: CutChild[]): Promise<Result & { codes?: string[] }> {
-  if (!UUID.test(id) || !children.length) return { ok: false, error: "failed" };
   const supabase = await createClient();
-  const { data: parent } = await supabase.from("unit").select("id").eq("code", parentCode).maybeSingle();
+  const { data: parent } = await supabase.from("unit").select("id, code").eq("code", text(form, "parent")).maybeSingle();
   if (!parent) return { ok: false, error: "unknownUnit" };
-  const { data, error } = await supabase.rpc("cut_unit", { p_id: id, p_parent: parent.id, p_children: children });
-  if (error) return error.code === "23505" ? { ok: true } : fail("cut", error);
-  return { ok: true, codes: data };
+  plan.photo = null;
+  if (photo instanceof File && photo.size > 0) {
+    const path = `${parent.code}/${id}.jpg`;
+    const { error } = await supabase.storage.from("cuts").upload(path, photo, { contentType: photo.type });
+    // A replay finds its photo already there: that is the same upload, not a failure.
+    if (error && !/exists/i.test(error.message)) return fail("cut upload", error);
+    plan.photo = path;
+  }
+  const { data, error } = await supabase.rpc("cut_unit", { p_id: id, p_parent: parent.id, p_children: [], p_plan: plan as Json });
+  if (!error) return { ok: true, codes: data };
+  if (error.code !== "23505") return fail("cutWithPlan", error);
+  // Sent twice (dropped connection): the first one went through; return its codes.
+  const { data: done } = await supabase.from("transformation").select("plan").eq("id", id).maybeSingle();
+  const rects = ((done?.plan as { rects?: { code?: string }[] } | undefined)?.rects ?? []).flatMap((r) => (r.code ? [r.code] : []));
+  return { ok: true, codes: rects };
 }
 
 /* ---------------------------------------------------------------- catalogue */

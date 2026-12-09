@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
+import { CutPlan } from "@/components/cut-plan";
 import { LabelPreview } from "@/components/label-preview";
+import { buildPlan, rectOf, type Cut, type Damage, type PlanRect, type Sheet } from "@/lib/cut";
 import { Card, DamageChip, EmptyState, FamilyNode, GradeBadge, PageHeader, Photo, StatusPill, TimelineItem, type MoveKind } from "@/components/ui";
 import { nameIn, num, tnd, type Tone } from "@/lib/data";
 import { day, shortLoc, time } from "@/lib/format";
@@ -22,6 +24,8 @@ const STATUS_TONE: Record<Status, Tone> = {
   written_off: "neutral",
 };
 const REVIEW_TONE = { provisional: "amber", approved: "green", adjusted: "blue", rejected: "red" } as const;
+/** transformation.plan as cut_unit stores it (see lib/cut.ts). */
+type StoredPlan = { sheet: Sheet; damage?: Damage[]; margin?: number; kerf?: number; cuts?: Cut[]; rects?: PlanRect[] };
 
 export default async function UnitPage({ params }: { params: Promise<{ locale: string; code: string }> }) {
   const { locale, code } = await params;
@@ -48,8 +52,31 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
       .order("created_at", { ascending: false }),
     supabase.from("unit").select("id, code, grade, status, parent_unit_id, length_mm, width_mm, item_type(name_fr, name_ar)").or(relatives).order("code"),
   ]);
-
   const t = await getTranslations("unit");
+  // Cut plans: the one this piece was cut with, and its parent's (where this piece came from).
+  const { data: transforms } = await supabase
+    .from("transformation")
+    .select("parent_unit_id, plan, photo_path, created_at, operator:operator_id(full_name)")
+    .in("parent_unit_id", [u.id, ...(u.parent_unit_id ? [u.parent_unit_id] : [])]);
+  const plans = await Promise.all(
+    (transforms ?? [])
+      .sort((a, b) => Number(b.parent_unit_id === u.parent_unit_id) - Number(a.parent_unit_id === u.parent_unit_id))
+      .map(async (x) => {
+        const p = x.plan as unknown as StoredPlan;
+        const photo = x.photo_path ? (await supabase.storage.from("cuts").createSignedUrl(x.photo_path, 3600)).data?.signedUrl : null;
+        const own = x.parent_unit_id === u.id;
+        return {
+          key: x.parent_unit_id,
+          own,
+          photo,
+          plan: p,
+          lines: buildPlan(p.sheet, p.cuts ?? [], p.kerf ?? 0).lines,
+          highlight: own ? undefined : rectOf(p.rects ?? [], u.code)?.path,
+          by: t("planBy", { date: day(x.created_at, locale), name: x.operator?.full_name ?? "—" }),
+        };
+      }),
+  );
+
   const type = u.item_type;
   const name = nameIn({ fr: type.name_fr, ar: type.name_ar ?? undefined }, locale);
   const category = type.item_category ? nameIn({ fr: type.item_category.name_fr, ar: type.item_category.name_ar ?? undefined }, locale) : "";
@@ -172,6 +199,29 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
           </Card>
 
           <Card title={t("family")}>
+            {plans.map((p) => (
+              <figure key={p.key} className="mb-4">
+                <figcaption className="mb-1.5 flex items-center justify-between gap-2 text-[12.5px]">
+                  <span className="font-semibold">{t("plan")}</span>
+                  {p.highlight && <span className="rounded-full bg-primary-soft px-2 py-0.5 font-semibold text-primary">{t("planOwn")}</span>}
+                </figcaption>
+                <CutPlan
+                  sheet={p.plan.sheet}
+                  photo={p.photo}
+                  damage={p.plan.damage ?? []}
+                  margin={p.plan.margin ?? 0}
+                  lines={p.lines}
+                  kerf={p.plan.kerf ?? 0}
+                  rects={p.plan.rects ?? []}
+                  labels="codes"
+                  highlight={p.highlight}
+                  title={t("plan")}
+                  className="w-full rounded-control border border-border"
+                />
+                <p className="mt-1.5 text-[12px] text-faint">{t("planLegend")}</p>
+                <p className="text-[12px] text-faint">{p.by}</p>
+              </figure>
+            ))}
             {parent || children.length ? (
               <>
                 {parent && (
