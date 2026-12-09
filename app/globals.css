@@ -144,6 +144,11 @@
   from { opacity: 0; transform: scale(0.85); }
   to { opacity: 1; transform: scale(1); }
 }
+/* Full-screen scan result: the feedback that works even when sound and vibration do not (iPhone). */
+@keyframes scan-flash {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}
 @keyframes scan-line {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(220px); }

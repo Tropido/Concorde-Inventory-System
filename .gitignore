@@ -5,6 +5,7 @@ out
 next-env.d.ts
 .env*.local
 .vercel
+public/zxing/
 graphify-out/
 .agents/
 .claude/

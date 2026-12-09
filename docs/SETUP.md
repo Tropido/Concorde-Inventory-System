@@ -12,6 +12,7 @@ Everything needed to code and test Concorde Stock on a Windows PC, in the order 
 | GitHub CLI | 2.106.1 | `winget install GitHub.cli` | ~45 MB |
 | Python install manager + Python | 26.5.240.0 + 3.15.3 | `winget install Python.PythonInstallManager` then `py install 3.15` | ~100 MB |
 | uv | 0.13.13 | `winget install astral-sh.uv` | ~40 MB |
+| cloudflared | 2026.12.0 | `winget install Cloudflare.cloudflared` (asks for admin rights) | ~40 MB |
 | Microsoft Edge | preinstalled | — | used by Playwright scripts |
 
 Node must be at least 22.18: `npm test` runs `.ts` files directly with `node --test`, and the scripts use `--env-file`.
@@ -114,7 +115,35 @@ graphify install --project                # Claude Code skill in .claude/skills/
 
 Then rebuild the graph in Claude Code with `/graphify .`. `graphify-out/.graphify_python` must point at the new install's Python. Graphify rewrites it on rebuild.
 
-## 5. Next coding PC (left out on purpose here)
+## 5. iPhone test checklist
+
+Setup: `npm run dev`, then `npm run tunnel`. Open the printed `https://….trycloudflare.com` address on the iPhone and sign in as the worker. Add `?debug=1` to any scan URL to see the camera diagnostics (shown anyway under `npm run dev`). Use the plain **Scanner** screen (`/fr/w/scan`): a scan there only opens the unit page. Pick, load and return scans write movements, which can never be deleted.
+
+Have ready: one printed label, the same label on another screen (open `/fr/units/<code>` on the PC), and one label with a corner scratched or taped over (not the three big squares).
+
+| # | Do | Expect |
+| --- | --- | --- |
+| 1 | Safari, first visit: open Scanner | "Autorisez la caméra", then iOS asks. Allow: live video with the green aiming corners. Debug: `state on`, `decoder wasm`. |
+| 2 | Aim at the printed label | Within about a second the screen turns fully green (Scan réussi) with the unit. |
+| 3 | Tap anywhere once, scan again | Same, now with a high beep. Silent switch on: still a beep (audio session set to playback). No vibration on iPhone. |
+| 4 | Label on the PC screen | Reads. If not, step back a little or tilt to kill the reflection. |
+| 5 | Scratched label | Reads, maybe slower. If not, Saisir le code is the fallback. |
+| 6 | Unknown QR (any other QR code) | Nothing happens. |
+| 7 | Scan a slot label first | Red flash, two low beeps, "Scannez d'abord une unité". |
+| 8 | Torch / camera buttons | Torch is hidden (iOS has no torch control). "Changer de caméra" shows when the phone has several cameras and steps through them. |
+| 9 | Home button / app switch, wait 5 s, come back | "Caméra en pause" while away, then the camera restarts by itself. Debug events: `hidden`, `visible`, `start`, `playing`. |
+| 10 | Lock the screen on the Scanner, unlock | The camera restarts by itself (or shows the restart button after 3 quick failures). |
+| 11 | Another Safari tab, then back | Same as 9. |
+| 12 | Deny: aA › Réglages du site web › Caméra › Refuser, reload | "Accès à la caméra refusé" with the iPhone steps. Allow again the same way, tap Réessayer or reload: live video. |
+| 13 | Home Screen: Share › Sur l'écran d'accueil, open the icon | Opens full screen on /w (no Safari bar). Scanner may ask for the camera again: allow. Repeat 2, 9 and 10. |
+| 14 | Home Screen app, permission refused | The hint explains the Home Screen case (Réglages › Apps › Safari › Caméra). |
+| 15 | Open `http://<PC IP>:3000/fr/w/scan` (plain http) | "Caméra bloquée : la page n'est pas en HTTPS". Saisir le code still works. |
+| 16 | Bluetooth gun: pair it in Réglages › Bluetooth (keyboard / HID mode), open Scanner, touch no text field, scan a label | Same green result as the camera. Then open Saisir le code and scan into the field: it submits too. |
+| 17 | Gun while a pick scan is saving (pick mode, a test event only) | "Scan précédent en cours d'enregistrement" for a second code; the same code twice within 3 s counts once. |
+
+If something fails, open the debug panel and send me a screenshot of it: state, decoder, constraints, settings, last error and the event list are what I need.
+
+## 6. Next coding PC (left out on purpose here)
 
 - Playwright's own Chromium: `npx playwright install chromium` (about 150 MB), then `PLAYWRIGHT_CHANNEL=chromium` for the scripts. Without it they use Edge.
 - ffmpeg on PATH (`winget install Gyan.FFmpeg`, about 200 MB) for the overview video. Without it `scripts/guides.mjs` builds the PDFs only.

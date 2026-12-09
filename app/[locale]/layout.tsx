@@ -9,7 +9,11 @@ import "../globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const arabic = IBM_Plex_Sans_Arabic({ subsets: ["arabic"], weight: ["400", "500", "600", "700"], variable: "--font-arabic" });
 
-export const metadata: Metadata = { title: "Concorde Stock" };
+export const metadata: Metadata = {
+  title: "Concorde Stock",
+  appleWebApp: { capable: true, title: "Concorde Stock", statusBarStyle: "default" },
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+};
 export const viewport: Viewport = { themeColor: "#1f5c45" };
 
 export function generateStaticParams() {

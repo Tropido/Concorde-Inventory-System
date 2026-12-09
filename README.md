@@ -4,8 +4,10 @@ Concorde Stock: warehouse app for Concorde Events (Next.js + Supabase). Product 
 
 ## Run
 
+New PC: follow [docs/SETUP.md](docs/SETUP.md) (tools, logins, MCP servers).
+
 ```sh
-npm install
+npm ci
 cp .env.example .env.local   # fill in the Supabase values
 npm run db:push              # apply supabase/migrations
 npm run dev                  # http://localhost:3000/fr/dashboard, phone screens at /fr/w
@@ -18,6 +20,21 @@ npm run user:create -- --email you@example.com --password '...' --name "Your Nam
 ```
 
 `npm run db:seed` loads the design's sample warehouse (zones, rack A-R03, the mirror CE-MIR-000198). Movements are append-only, so only seed a project you can reset before the real labeling days.
+
+## Open it on a phone (camera scanning)
+
+Phones only open the camera on HTTPS (or on localhost). `http://192.168.x.x:3000` shows "Caméra bloquée". Use a Cloudflare quick tunnel instead: a real HTTPS address, with no certificate to install on the iPhone.
+
+```sh
+npm run dev       # terminal 1
+npm run tunnel    # terminal 2: prints https://<random-words>.trycloudflare.com
+```
+
+Open that address in Safari on the iPhone, sign in, and go to `/fr/w/scan`. The address changes on every `npm run tunnel` and dies when you stop it. It is public while it runs, so stop it when you are done. Hot reload works through it. Needs `cloudflared` (`winget install Cloudflare.cloudflared`).
+
+Without hot reload: push a branch and open its Vercel preview URL, which is HTTPS already.
+
+Add `?debug=1` to a scan URL to show the camera diagnostics panel (always shown under `npm run dev`). The iPhone test checklist is in [docs/SETUP.md](docs/SETUP.md#5-iphone-test-checklist).
 
 ## Check
 
