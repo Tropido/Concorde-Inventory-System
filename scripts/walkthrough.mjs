@@ -1,13 +1,12 @@
 // Drives the running app through one whole event with each role, taking the screenshots and
 // screen recordings used by the guides. Also the end-to-end check: any failed step exits 1.
 // Usage: node --env-file=.env.local scripts/walkthrough.mjs [baseUrl]   (needs guides/accounts.local.md)
-// shortcut: Playwright is borrowed from the sibling repo; add it to devDependencies if this runs in CI.
-import { createRequire } from "node:module";
+// Browser: the installed Microsoft Edge by default (no Playwright download). PLAYWRIGHT_CHANNEL=chromium
+// uses Playwright's own Chromium instead, after `npx playwright install chromium`.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chromium } from "playwright";
 import { createClient } from "@supabase/supabase-js";
 
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "../../Concorde Events/node_modules/playwright");
 const BASE = process.argv[2] ?? "http://localhost:3123";
 const OUT = "guides/shots";
 const VID = "guides/video-raw";
@@ -25,7 +24,7 @@ const today = (n = 0) => new Date(Date.now() + n * 864e5).toISOString().slice(0,
 // Demo accounts from earlier runs go first, so the admin step always creates a fresh one.
 for (const u of (await db.from("app_user").select("id").eq("full_name", "Walid Ben Amor")).data ?? []) await db.auth.admin.deleteUser(u.id);
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "msedge" });
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 

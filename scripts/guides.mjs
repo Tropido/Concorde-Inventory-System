@@ -1,13 +1,13 @@
 // Builds one PDF guide per role and the overview video from the walkthrough's screenshots and
 // recordings (run scripts/walkthrough.mjs first). Usage: node scripts/guides.mjs
-import { createRequire } from "node:module";
+// Browser: Microsoft Edge by default (PLAYWRIGHT_CHANNEL=chromium for Playwright's own). The video
+// needs ffmpeg on PATH; without it only the PDFs are built.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { chromium } from "playwright";
 
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "../../Concorde Events/node_modules/playwright");
 const emails = Object.fromEntries([...readFileSync("guides/accounts.local.md", "utf8").matchAll(/^\| (\w+) \| ([^|]+) \| (\S+) \|/gm)].map((m) => [m[1], { name: m[2].trim(), email: m[3] }]));
 
 /** A step: title, what to do, and screenshots (phone shots sit side by side). */
@@ -146,7 +146,7 @@ function html(key, g) {
 </body></html>`;
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "msedge" });
 const page = await browser.newPage({ viewport: { width: 794, height: 1123 } }); // A4 at 96 dpi
 for (const [key, g] of Object.entries(GUIDES)) {
   const file = resolve(`guides/.${key}.html`);
@@ -159,6 +159,10 @@ for (const [key, g] of Object.entries(GUIDES)) {
 }
 await browser.close();
 if (process.env.PREVIEW) process.exit(0);
+if (spawnSync("ffmpeg", ["-version"]).error) {
+  console.log("ffmpeg not on PATH: video skipped (PDFs built)");
+  process.exit(0);
+}
 
 /* ---------------------------------------------------------------- video */
 

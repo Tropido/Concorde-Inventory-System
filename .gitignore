@@ -4,6 +4,7 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
+.vercel
 graphify-out/
 .agents/
 .claude/

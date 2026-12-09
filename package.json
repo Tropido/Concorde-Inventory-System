@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "clean": "node -e \"for (const p of ['.next', 'out', 'tsconfig.tsbuildinfo']) require('fs').rmSync(p, { recursive: true, force: true })\"",
     "test": "node --test lib/*.test.ts",
     "db:push": "node --env-file=.env.local scripts/db.mjs db push --yes",
     "db:seed": "node --env-file=.env.local scripts/db.mjs db push --include-seed --yes",
@@ -32,6 +33,7 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "playwright": "^1.65.2",
     "supabase": "2.119.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.7.2"
