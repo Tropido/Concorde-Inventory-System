@@ -9,6 +9,8 @@
 | 11/12/2026 | Route skeletons reverted | agent | ADR-4 A/B measurement |
 | 11/12/2026 | Design-system board gets a motion specimen section | agent | the existing component reference; lets motion be tested in a browser without writing to the live database |
 | 11/12/2026 | No walkthrough, no preview, no commit, no push | agent | each writes or publishes; needs explicit approval |
+| 12/12/2026 | Commit, push and preview; walkthrough on the live project; Rust toolchain install | **you** | approved all four |
+| 12/12/2026 | Rust/Wasm warp rejected, TS kept | agent | measured: identical bytes, 24–27% slower |
 
 Decisions made without your guidance: the order above; reverting the skeletons; the specimen section; hiding the grey photo placeholder on the racks waiting cards below 380 px; 16 px text in phone-size inputs (to stop iOS Safari zooming the page on focus).
 

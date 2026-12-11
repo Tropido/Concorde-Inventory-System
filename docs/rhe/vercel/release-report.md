@@ -9,7 +9,7 @@
 | G0 protect and inventory | branch `rhe-design-refresh`; uncommitted user changes kept; inventory | inventory.md | PASS |
 | G1 baseline | build, tests, read-only probe and screenshots; walkthrough on the new build | baseline.md, test-manifest.md | PASS |
 | G2 optimize and select | profiling, ADRs, safe TS/query changes | benchmark-report.md, architecture.md | PASS |
-| G3 Rust Anything | not used: no Rust candidate built (toolchain absent, install needs approval) | ADR-2 | BLOCKED |
+| G3 Rust Anything | Rust candidate built and benchmarked by hand (rust/warp): byte parity 0 differences, 24–27% slower → rejected. Rust Anything not run (no candidate left to port) | ADR-2 | PASS (negative result) |
 | G4 functional parity | byte parity (warp), query parity (3 roles), unchanged actions and RLS; `scripts/walkthrough.mjs` all steps passed (event EVT-2026-009, 5 roles) | parity-report.md | PASS |
 | G5 design, a11y, SEO | intended visual changes requested by you; contrast, keyboard focus, reduced motion, RTL checked; screen reader and 200% zoom not run; private app, SEO N/A | design report | PASS with open items (OPEN) |
 | G6 security and stability | typecheck, tests, build pass; no auth, RLS or secret change; audit findings pre-existing | test-manifest.md | PASS (pre-existing advisories noted) |
@@ -27,7 +27,7 @@
 1. ~~Walkthrough~~: done 12/12/2026, all steps passed (event EVT-2026-009).
 2. ~~Push and preview~~: done, https://concorde-inventory-system-git-rh-37b64a-yassine-bahris-projects.vercel.app (sign in to Vercel to open it).
 3. A reviewer (you, or a second session) for the diff: open the pull request from `rhe-design-refresh`.
-4. Rust toolchain for the ADR-2 Wasm experiment: approved, not yet done.
+4. ~~Rust experiment~~: done; rejected on measurement (ADR-2). To remove the toolchain (≈960 MB): `%USERPROFILE%\.cargo\bin\rustup self uninstall`.
 
 ## Rollback
 

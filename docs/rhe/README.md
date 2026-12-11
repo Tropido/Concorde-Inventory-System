@@ -12,7 +12,7 @@ Three workstreams, in this order:
 
 | Area | Result | Evidence |
 | --- | --- | --- |
-| Rust | No Rust shipped. Photo warp optimised in TypeScript (warp −40%, whole straighten action −28% with 4× CPU throttling in Edge); a Rust/Wasm warp could still pass the 20% bar on phones but needs a toolchain install: **BLOCKED, permission asked** | [vercel/benchmark-report.md](vercel/benchmark-report.md), ADR-2 |
+| Rust | No Rust shipped. Photo warp optimised in TypeScript (warp −40%, whole straighten action −28% with 4× CPU throttling in Edge). A Rust/Wasm warp was built and measured: identical output but 24–27% slower, so rejected | [vercel/benchmark-report.md](vercel/benchmark-report.md), ADR-2 |
 | Server | 3 pages make fewer sequential database round trips: racks −20%, unit page −27%, worker home −23% (lab, median of 15 loads) | [vercel/benchmark-report.md](vercel/benchmark-report.md) |
 | Database | Unchanged: no migration, no DDL, no RLS/grant change, no writes | [supabase/release-report.md](supabase/release-report.md) |
 | Design | 1 token source, 46 techniques triaged (24 applied fully or in part, 1 tried and reverted, 21 not applicable or already met), 36/36 browser interaction checks pass, 0 page-level overflow at 320–1440 px (was 6 pages) | [design/implementation-report.md](design/implementation-report.md) |

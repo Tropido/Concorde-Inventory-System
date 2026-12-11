@@ -34,7 +34,16 @@ Whole action in Edge — `node scripts/bench-straighten.mjs` (median of 7; 4× C
 
 Parity: `lib/homography.test.ts` checks that `warp` writes exactly the same bytes as the original loop (`warpReference`, kept) for three quads, including corners dragged past the photo edge.
 
-Rust/Wasm: after the TypeScript fix, the warp is still 59% of the action on the throttled CPU. A Rust warp compiled to WebAssembly, with SIMD, could plausibly halve it, which would be about 30% of the whole action. That is above the 20% keep rule, so it is a **real candidate**. It is not measured: there is no Rust toolchain on this PC, and installing one (rustup, `wasm32-unknown-unknown`, wasm-bindgen, then pinning Rust Anything) is a system change that needs your approval. **BLOCKED** (ADR-2). The action runs once per cut, behind a spinner. A Web Worker (no Rust) would keep the screen responsive while it runs, and WebGL could do the warp on the GPU. Both are noted in ADR-2.
+**Rust experiment, run 12/12/2026 with your approval.** Rust 1.100.1 (`x86_64-pc-windows-gnu` host, `wasm32-unknown-unknown` target, minimal profile, user-level, PATH unchanged). Crate `rust/warp`: no dependencies and no wasm-bindgen; the same arithmetic and the same Uint8ClampedArray rounding. Built scalar and with `+simd128` (21 kB each). `node scripts/bench-straighten.mjs`, Edge 158, median of 7; Wasm timings include copying the photo in and the result out:
+
+| CPU | TS `warp()` | Rust/Wasm scalar | Rust/Wasm SIMD | whole action, Wasm vs TS | bytes differing from TS |
+| --- | --- | --- | --- | --- | --- |
+| ×1 | 37 ms | 44 ms | 46 ms | +9% / +11% | 0 / 0 |
+| ×4 | 161 ms | 233 ms | 225 ms | +27% / +24% | 0 / 0 |
+
+**Rejected:** the output is identical, but Wasm is slower than the optimized TypeScript (V8 compiles the allocation-free loop well, and Wasm adds about 12 MB of copies). The TS `warp()` stays. Rust Anything was not pinned or run: with a measured negative result on the one real candidate, there is no unit left for it to port. The crate stays in `rust/warp` as evidence; it is not built by `npm run build` or Vercel.
+
+What could still help this action, without Rust: a Web Worker (keeps the screen responsive, same total time) or a WebGL warp on the GPU (ADR-2).
 
 ## 2. Server rendering: sequential round trips
 

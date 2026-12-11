@@ -23,7 +23,7 @@
 | Vercel preview | pushed with your approval; Vercel built `ce1bed7` | preview built; protected, not checked by the agent |
 | Physical iPhone / Android | no device in this session | not run |
 | Screen reader (NVDA/VoiceOver), 200% zoom, text-spacing override | manual checks, not done in this session | not run |
-| Rust/Wasm candidate | no toolchain installed | BLOCKED |
+| Rust/Wasm candidate | built 12/12/2026 with your approval; `node scripts/bench-straighten.mjs` | 0 bytes differ; 24–27% slower → rejected |
 
 There was no lint script to run.
 
