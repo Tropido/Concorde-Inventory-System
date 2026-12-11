@@ -16,7 +16,7 @@ Three workstreams, in this order:
 | Server | 3 pages make fewer sequential database round trips: racks −20%, unit page −27%, worker home −23% (lab, median of 15 loads) | [vercel/benchmark-report.md](vercel/benchmark-report.md) |
 | Database | Unchanged: no migration, no DDL, no RLS/grant change, no writes | [supabase/release-report.md](supabase/release-report.md) |
 | Design | 1 token source, 46 techniques triaged (24 applied fully or in part, 1 tried and reverted, 21 not applicable or already met), 36/36 browser interaction checks pass, 0 page-level overflow at 320–1440 px (was 6 pages) | [design/implementation-report.md](design/implementation-report.md) |
-| Release | Walkthrough passed (12/12/2026); protected Vercel preview built for `ce1bed7`; independent review and a signed-in preview check remain | [vercel/release-report.md](vercel/release-report.md) |
+| Release | **In production since 12/12/2026** (`main` = `9cb7d9e`); walkthrough passed; read-only checks on production 36/36; rollback = Vercel Instant Rollback to `0e7ab89`; independent review still open | [vercel/release-report.md](vercel/release-report.md) |
 
 ## Reproduce
 

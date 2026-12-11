@@ -22,6 +22,20 @@
 | V5 hosted latency and cost | preview is protected; the agent cannot sign in to measure it | — | BLOCKED (needs a signed-in check) |
 | V6 preview isolation and rollback | preview behind Vercel Authentication; its env likely uses the same (only) Supabase project, so saves on the preview are real data | migration-plan.md | OPEN (no separate staging database) |
 
+## Production release (12/12/2026)
+
+Approved by you ("if the push to main and production is safe go through"). Safety basis:
+- `main` fast-forwarded `0e7ab89 → 9cb7d9e`, no merge, exactly the commit Vercel built as a preview;
+- typecheck, 44 tests and the build pass;
+- the walkthrough passed against the same database;
+- no schema, environment or configuration change.
+
+Vercel deployed it to https://concorde-inventory-system.vercel.app. Read-only checks on production: `scripts/ui-interactions.mjs` **36/36**; `scripts/ui-probe.mjs` no console or page errors, 0 page-level overflow at 320–1440 px, CLS ≤ 0.0044, content ready in about 0.6–2.0 s from the test PC. There is no production baseline before this release, so these timings are not a comparison.
+
+**Rollback:** in Vercel, Instant Rollback to the deployment of `0e7ab89` (code only; no data step).
+
+Still open after release: an independent review of the diff, a screen reader pass, 200% zoom, and real phones.
+
 ## What is needed to finish, in order
 
 1. ~~Walkthrough~~: done 12/12/2026, all steps passed (event EVT-2026-009).
