@@ -31,4 +31,4 @@
 
 ## Rollback
 
-Code only: revert the branch's commits, or use Vercel instant rollback after a release. No data step is needed, because nothing was written.
+Code only: revert the branch's commits, or use Vercel instant rollback after a release. The code changes write nothing new, so no data step is needed. The approved walkthrough added a demo event, EVT-2026-009, with its movements, inspections and a cut. Movements are append-only, so that demo data stays, like earlier walkthrough runs.
