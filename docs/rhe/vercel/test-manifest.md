@@ -17,10 +17,10 @@
 
 | Check | Reason | Status |
 | --- | --- | --- |
-| `scripts/walkthrough.mjs` (full event, 5 roles) | creates events and append-only movements in the live database | BLOCKED: needs your go-ahead |
+| `scripts/walkthrough.mjs` (full event, 5 roles) | run on 12/12/2026 with your approval against the live project | **ALL STEPS PASSED** (event EVT-2026-009); guide screenshots and PDFs regenerated |
 | Review queue decision → row exit, empty state, burst (M13, M24, M26) in place | a decision is a real write; the pieces were tested on the design-system specimens instead | BLOCKED in situ |
 | Cut saved → burst | real write (cut_unit) | BLOCKED in situ |
-| Vercel preview | needs a push; the preview's env must not point writes at production | BLOCKED |
+| Vercel preview | pushed with your approval; Vercel built `ce1bed7` | preview built; protected, not checked by the agent |
 | Physical iPhone / Android | no device in this session | not run |
 | Screen reader (NVDA/VoiceOver), 200% zoom, text-spacing override | manual checks, not done in this session | not run |
 | Rust/Wasm candidate | no toolchain installed | BLOCKED |
