@@ -7,6 +7,9 @@ export type Tag =
   | "burnt" | "scratched" | "chipped" | "cracked" | "shattered" | "stained"
   | "torn" | "wobbly" | "dented" | "missing_part" | "water_damage" | "needs_cleaning";
 
+/** Staff account passwords: the one rule, checked live in Settings and enforced by the createUser action. */
+export const PASSWORD_MIN = 10;
+
 export const GRADES: Grade[] = ["A", "B", "C", "D", "E", "F"];
 export const TAGS: Tag[] = [
   "burnt", "scratched", "chipped", "cracked", "shattered", "stained",

@@ -59,10 +59,10 @@ export default async function ReportPage({ params }: { params: Promise<{ locale:
         subtitle={<>{e.name}{e.city && ` · ${e.city}`} · {day(e.event_date, locale)} · <span className="code">{e.code}</span></>}
       />
       <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <KpiTile label={t("kpiOut")} value={String(units.length)} />
-        <KpiTile label={t("kpiBack")} value={String(returned)} />
-        <KpiTile label={t("kpiMissing")} value={String(missing.length)} badge={missing.length ? { tone: "red", text: t("missingBadge") } : undefined} />
-        <KpiTile label={t("kpiDamages")} value={num(damages.reduce((s, d) => s + d.estimated, 0))} unit="TND" />
+        <KpiTile label={t("kpiOut")} value={units.length} />
+        <KpiTile label={t("kpiBack")} value={returned} />
+        <KpiTile label={t("kpiMissing")} value={missing.length} badge={missing.length ? { tone: "red", text: t("missingBadge") } : undefined} />
+        <KpiTile label={t("kpiDamages")} value={damages.reduce((s, d) => s + d.estimated, 0)} unit="TND" />
       </div>
       <EventReport
         key={e.status}

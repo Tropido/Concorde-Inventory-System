@@ -48,6 +48,62 @@ export function apply(h: H, [x, y]: Pt): Pt {
 }
 
 /**
+ * Fills `out` (RGBA, W×H) from `src` (RGBA, sw×sh): each output pixel centre goes through `h` into
+ * the photo and takes the bilinear mix of its 4 neighbours. Alpha is always 255.
+ *
+ * Same arithmetic, in the same order, as `warpReference` (so the bytes are identical, see the
+ * test), without allocating a point per pixel: about 1.1 million pixels per photo on the phone.
+ */
+export function warp(src: ArrayLike<number>, sw: number, sh: number, out: Uint8ClampedArray, W: number, H: number, h: H) {
+  const [h0, h1, h2, h3, h4, h5, h6, h7, h8] = h;
+  const row = sw * 4;
+  for (let y = 0; y < H; y++) {
+    const py = y + 0.5;
+    for (let x = 0; x < W; x++) {
+      const px = x + 0.5;
+      const d = h6 * px + h7 * py + h8;
+      const sx = (h0 * px + h1 * py + h2) / d;
+      const sy = (h3 * px + h4 * py + h5) / d;
+      const x0 = Math.min(sw - 2, Math.max(0, Math.floor(sx - 0.5)));
+      const y0 = Math.min(sh - 2, Math.max(0, Math.floor(sy - 0.5)));
+      const fx = Math.min(1, Math.max(0, sx - 0.5 - x0));
+      const fy = Math.min(1, Math.max(0, sy - 0.5 - y0));
+      const gx = 1 - fx;
+      const gy = 1 - fy;
+      const i00 = (y0 * sw + x0) * 4;
+      const i10 = i00 + 4;
+      const i01 = i00 + row;
+      const i11 = i01 + 4;
+      const o = (y * W + x) * 4;
+      out[o] = (src[i00] * gx + src[i10] * fx) * gy + (src[i01] * gx + src[i11] * fx) * fy;
+      out[o + 1] = (src[i00 + 1] * gx + src[i10 + 1] * fx) * gy + (src[i01 + 1] * gx + src[i11 + 1] * fx) * fy;
+      out[o + 2] = (src[i00 + 2] * gx + src[i10 + 2] * fx) * gy + (src[i01 + 2] * gx + src[i11 + 2] * fx) * fy;
+      out[o + 3] = 255;
+    }
+  }
+}
+
+/** The original per-pixel loop (one `apply` per pixel), kept as the parity reference for `warp`. */
+export function warpReference(src: ArrayLike<number>, sw: number, sh: number, out: Uint8ClampedArray, W: number, H: number, h: H) {
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const [sx, sy] = apply(h, [x + 0.5, y + 0.5]);
+      const x0 = Math.min(sw - 2, Math.max(0, Math.floor(sx - 0.5)));
+      const y0 = Math.min(sh - 2, Math.max(0, Math.floor(sy - 0.5)));
+      const fx = Math.min(1, Math.max(0, sx - 0.5 - x0));
+      const fy = Math.min(1, Math.max(0, sy - 0.5 - y0));
+      const i00 = (y0 * sw + x0) * 4;
+      const i10 = i00 + 4;
+      const i01 = i00 + sw * 4;
+      const i11 = i01 + 4;
+      const o = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++)
+        out[o + c] = (src[i00 + c] * (1 - fx) + src[i10 + c] * fx) * (1 - fy) + (src[i01 + c] * (1 - fx) + src[i11 + c] * fx) * fy;
+      out[o + 3] = 255;
+    }
+}
+
+/**
  * Corners must be given clockwise from the top-left (TL, TR, BR, BL) and form a convex shape,
  * otherwise the photo would fold over itself.
  */

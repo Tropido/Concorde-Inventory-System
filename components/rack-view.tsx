@@ -199,14 +199,14 @@ export function RackView({
 
       <Card className="mt-4" title={t("waitingTitle", { n: waiting.reduce((a, w) => a + w.codes.length, 0) })} action={<span className="text-[12.5px] text-faint">{t("dragHint")}</span>}>
         {message && (
-          <p role="status" className={cn("mb-3 rounded-control px-3 py-2 font-semibold", message.ok ? "bg-grade-a-bg text-grade-a-fg" : "bg-grade-e-bg text-grade-e-fg")}>
+          <p role="status" className={cn("reveal mb-3 rounded-control px-3 py-2 font-semibold", message.ok ? "bg-grade-a-bg text-grade-a-fg" : "bg-grade-e-bg text-grade-e-fg")}>
             {message.text}
           </p>
         )}
         {waiting.length === 0 ? (
           <p className="text-muted">{t("allStored")}</p>
         ) : (
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {waiting.map((w) => (
               <div
                 key={w.key}
@@ -214,7 +214,8 @@ export function RackView({
                 onDragStart={(ev) => ev.dataTransfer.setData("text/plain", w.key)}
                 className="flex cursor-grab gap-3 rounded-card border border-border bg-surface p-3 active:cursor-grabbing"
               >
-                <Photo className="size-16 shrink-0 rounded-control" />
+                {/* The grey photo placeholder gives way on the narrowest phones so the put-away button keeps its width. */}
+                <Photo className="size-16 shrink-0 rounded-control max-[380px]:hidden" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold" dir="auto">{w.name}</div>
                   <div className="code text-muted">{w.codes[0]}{w.codes.length > 1 && ` +${w.codes.length - 1}`}</div>

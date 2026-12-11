@@ -1,10 +1,10 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AlertTriangle } from "lucide-react";
 import { LanguageSwitch } from "@/components/shell";
-import { btn } from "@/components/ui";
+import { btn, field as fieldStyle } from "@/components/ui";
 import { signIn } from "@/lib/actions";
 
-const field = "h-12 w-full rounded-control border border-border bg-surface px-3.5 text-[15px] focus:outline-2 focus:outline-primary";
+const field = fieldStyle("lg", "w-full");
 
 export default async function LoginPage({
   params,

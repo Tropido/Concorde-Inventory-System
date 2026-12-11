@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { AlertTriangle, Check, ChevronRight, MapPin, Phone } from "lucide-react";
+import { AlertTriangle, ChevronRight, MapPin, Phone } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { EventLines, type Line } from "@/components/event-lines";
-import { Card, PageHeader, Progress, StatusPill, btn, cn } from "@/components/ui";
+import { Card, PageHeader, Progress, StatusPill, Steps, btn } from "@/components/ui";
 import { EVENT_TONE, nameIn, tnd } from "@/lib/data";
 import { day } from "@/lib/format";
 import { availability } from "@/lib/queries";
@@ -38,6 +38,7 @@ export default async function EventPage({ params }: { params: Promise<{ locale: 
   const open = e.status === "reservation" || e.status === "picking";
   const step = STEP_OF[e.status];
   const t = await getTranslations("event");
+  const c = await getTranslations("common");
 
   return (
     <>
@@ -55,32 +56,13 @@ export default async function EventPage({ params }: { params: Promise<{ locale: 
       </PageHeader>
 
       <Card className="mb-4" pad={false}>
-        <ol className="flex overflow-x-auto p-4">
-          {STEPS.map((s, i) => (
-            <li key={s} className="flex min-w-[118px] flex-1 flex-col items-center gap-2 text-center">
-              <div className="flex w-full items-center">
-                <span className={cn("h-0.5 flex-1", i === 0 ? "invisible" : i <= step ? "bg-primary" : "bg-border")} />
-                <span
-                  className={cn(
-                    "grid size-8 shrink-0 place-items-center rounded-full text-[12.5px] font-bold",
-                    i < step && "bg-primary text-white",
-                    i === step && "bg-surface text-primary ring-2 ring-primary",
-                    i > step && "bg-neutral-bg text-faint",
-                  )}
-                  aria-current={i === step ? "step" : undefined}
-                >
-                  {i < step ? <Check className="size-4" aria-hidden /> : i + 1}
-                </span>
-                <span className={cn("h-0.5 flex-1", i === STEPS.length - 1 ? "invisible" : i < step ? "bg-primary" : "bg-border")} />
-              </div>
-              <span className={cn("text-[12.5px]", i === step ? "font-semibold text-text" : "text-muted")}>{t(`step.${s}`)}</span>
-            </li>
-          ))}
-        </ol>
+        <div className="overflow-x-auto p-4">
+          <Steps labels={STEPS.map((x) => t(`step.${x}`))} current={step} doneLabel={c("stepDone")} />
+        </div>
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <div className="grid content-start gap-4 xl:col-span-2">
+        <div className="grid min-w-0 content-start gap-4 xl:col-span-2">
           {open && short.length > 0 && (
             <div className="rounded-card border border-grade-c/40 bg-grade-c-bg p-4 text-grade-c-fg" role="alert">
               <div className="flex items-center gap-2 font-semibold">
@@ -114,7 +96,7 @@ export default async function EventPage({ params }: { params: Promise<{ locale: 
           </Card>
         </div>
 
-        <div className="grid content-start gap-4">
+        <div className="grid min-w-0 content-start gap-4">
           <Card title={t("client")} action={e.client && <StatusPill tone="blue">{t(`clientType.${e.client.type}`)}</StatusPill>}>
             <div className="font-semibold">{e.client?.name}</div>
             {e.client?.phone && (

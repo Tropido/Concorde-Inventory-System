@@ -12,3 +12,6 @@ graphify-out/
 skills-lock.json
 guides/accounts.local.md
 guides/video-raw/
+
+# RHE evidence screenshots (17 MB; regenerate with scripts/ui-probe.mjs)
+docs/rhe/screens/

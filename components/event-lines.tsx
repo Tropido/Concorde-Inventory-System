@@ -4,12 +4,12 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "@/i18n/routing";
-import { Card, Progress, StatusPill, btn } from "@/components/ui";
+import { Busy, Card, Progress, StatusPill, btn, field as fieldStyle } from "@/components/ui";
 import { setLine } from "@/lib/actions";
 
 export type Line = { itemTypeId: string; name: string; quantity: number; picked: number; free: number };
 
-const field = "h-10 rounded-control border border-border bg-surface px-3 focus:outline-2 focus:outline-primary";
+const field = fieldStyle("md");
 
 /** Reservation lines with their availability for the event's dates; editable until units leave. */
 export function EventLines({
@@ -41,7 +41,7 @@ export function EventLines({
 
   return (
     <Card title={t("linesTitle")} action={<span className="text-[12.5px] text-faint">{t("linesHint")}</span>} pad={false}>
-      {error && <p role="alert" className="mx-5 mb-3 rounded-control bg-grade-e-bg px-3 py-2 font-semibold text-grade-e-fg">{error}</p>}
+      {error && <p role="alert" className="reveal mx-5 mb-3 rounded-control bg-grade-e-bg px-3 py-2 font-semibold text-grade-e-fg">{error}</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px]">
           <thead>
@@ -116,7 +116,7 @@ export function EventLines({
             <span className="label">{t("col.qty")}</span>
             <input type="number" min={1} value={qty} onChange={(ev) => setQty(Math.round(Number(ev.target.value)))} className={`${field} w-24 tabular-nums`} />
           </label>
-          <button type="submit" disabled={pending || !type} className={btn("primary")}>{t("addLine")}</button>
+          <button type="submit" disabled={pending || !type} aria-busy={pending} className={btn("primary")}><Busy on={pending} />{t("addLine")}</button>
         </form>
       )}
     </Card>

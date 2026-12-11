@@ -1,6 +1,6 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/routing";
-import { Card, EmptyState, PageHeader, Progress, StatusPill, btn } from "@/components/ui";
+import { Card, EmptyState, PageHeader, Progress, StatusPill, btn, field as fieldStyle } from "@/components/ui";
 import { createEvent } from "@/lib/actions";
 import { EVENT_TONE } from "@/lib/data";
 import { day } from "@/lib/format";
@@ -8,7 +8,7 @@ import { createClient, getStaff } from "@/lib/supabase/server";
 
 const KINDS = ["wedding", "concert", "sport", "corporate", "other"] as const;
 const CLIENT_TYPES = ["particulier", "particulier_plus", "professionnel"] as const;
-const field = "h-10 w-full rounded-control border border-border bg-surface px-3 focus:outline-2 focus:outline-primary";
+const field = fieldStyle("md", "w-full");
 
 export default async function EventsPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ error?: string }> }) {
   const { locale } = await params;

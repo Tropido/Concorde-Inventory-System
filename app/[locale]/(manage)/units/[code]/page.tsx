@@ -39,7 +39,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
   if (!u || !u.item_type) notFound();
 
   const relatives = u.parent_unit_id ? `parent_unit_id.eq.${u.parent_unit_id},id.eq.${u.parent_unit_id},parent_unit_id.eq.${u.id}` : `parent_unit_id.eq.${u.id}`;
-  const [{ data: moves }, { data: inspections }, { data: family }] = await Promise.all([
+  const [{ data: moves }, { data: inspections }, { data: family }, { data: transforms }] = await Promise.all([
     supabase
       .from("movement")
       .select("id, kind, server_time, note, from:from_location_id(code), to:to_location_id(code), user:user_id(full_name)")
@@ -51,13 +51,13 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
       .eq("unit_id", u.id)
       .order("created_at", { ascending: false }),
     supabase.from("unit").select("id, code, grade, status, parent_unit_id, length_mm, width_mm, item_type(name_fr, name_ar)").or(relatives).order("code"),
+    // Cut plans: the one this piece was cut with, and its parent's (where this piece came from).
+    supabase
+      .from("transformation")
+      .select("parent_unit_id, plan, photo_path, created_at, operator:operator_id(full_name)")
+      .in("parent_unit_id", [u.id, ...(u.parent_unit_id ? [u.parent_unit_id] : [])]),
   ]);
   const t = await getTranslations("unit");
-  // Cut plans: the one this piece was cut with, and its parent's (where this piece came from).
-  const { data: transforms } = await supabase
-    .from("transformation")
-    .select("parent_unit_id, plan, photo_path, created_at, operator:operator_id(full_name)")
-    .in("parent_unit_id", [u.id, ...(u.parent_unit_id ? [u.parent_unit_id] : [])]);
   const plans = await Promise.all(
     (transforms ?? [])
       .sort((a, b) => Number(b.parent_unit_id === u.parent_unit_id) - Number(a.parent_unit_id === u.parent_unit_id))

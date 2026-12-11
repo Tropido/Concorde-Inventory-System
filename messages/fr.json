@@ -15,7 +15,8 @@
       "team_lead": "Chef·fe d’équipe",
       "worker": "Ouvrier",
       "viewer": "Lecture seule"
-    }
+    },
+    "stepDone": "terminé"
   },
   "grade": {
     "A": "Excellent",
@@ -382,7 +383,9 @@
     "openUnit": "Ouvrir la fiche de l’unité",
     "suggestTitle": "Transformation suggérée",
     "suggestBody": "Pièce de matière abîmée : après validation, découpez-la en pièces plus petites à relouer.",
-    "openWizard": "Ouvrir l’assistant de découpe"
+    "openWizard": "Ouvrir l’assistant de découpe",
+    "decided": "Décision enregistrée.",
+    "allDone": "Toutes les inspections sont revues."
   },
   "report": {
     "title": "Rapport d’événement",
@@ -719,7 +722,21 @@
     "emptyHint": "Toutes les inspections du jour sont revues.",
     "loading": "Chargement",
     "icons": "Icônes",
-    "iconsHint": "Un seul jeu d’icônes au trait ; les flèches directionnelles s’inversent en arabe."
+    "iconsHint": "Un seul jeu d’icônes au trait ; les flèches directionnelles s’inversent en arabe.",
+    "m": {
+      "title": "Mouvement",
+      "hint": "Valeurs d’exemple, rien n’est enregistré",
+      "counter": "Compteur (M03)",
+      "steps": "Étapes reliées (M17)",
+      "step1": "Pièce",
+      "step2": "Dommages",
+      "step3": "Découpes",
+      "step4": "Pièces",
+      "next": "Suivant",
+      "busy": "Attente et réussite (M15, M24)",
+      "toggle": "En cours",
+      "burst": "Rejouer"
+    }
   },
   "login": {
     "title": "Connexion",
@@ -804,7 +821,9 @@
     "created": "Compte créé.",
     "email": "E-mail",
     "password": "Mot de passe (10+ caractères)",
-    "add": "Créer le compte"
+    "add": "Créer le compte",
+    "passwordRule": "Au moins {n} caractères",
+    "passwordOk": "Longueur suffisante"
   },
   "labels": {
     "title": "Étiquettes",

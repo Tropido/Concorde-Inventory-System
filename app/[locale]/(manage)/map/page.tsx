@@ -15,10 +15,10 @@ export default async function MapPage({ params }: { params: Promise<{ locale: st
     <>
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
       <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <KpiTile label={t("kpiOccupancy")} value={String(occupancy)} unit="%" />
-        <KpiTile label={t("kpiFree")} value={String(freeSlots)} badge={{ tone: "neutral", text: t("kpiFreeBadge", { n: slots }) }} />
-        <KpiTile label={t("kpiRacks")} value={String(racks.length)} badge={{ tone: "amber", text: t("kpiRacksBadge", { n: racks.filter((r) => r.pct >= 90).length }) }} />
-        <KpiTile label={t("kpiFloor")} value={String(Math.round(floor))} unit="%" />
+        <KpiTile label={t("kpiOccupancy")} value={occupancy} unit="%" />
+        <KpiTile label={t("kpiFree")} value={freeSlots} badge={{ tone: "neutral", text: t("kpiFreeBadge", { n: slots }) }} />
+        <KpiTile label={t("kpiRacks")} value={racks.length} badge={{ tone: "amber", text: t("kpiRacksBadge", { n: racks.filter((r) => r.pct >= 90).length }) }} />
+        <KpiTile label={t("kpiFloor")} value={Math.round(floor)} unit="%" />
       </div>
       <FloorMap data={data} />
     </>

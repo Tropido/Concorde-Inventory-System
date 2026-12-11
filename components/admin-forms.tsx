@@ -1,17 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
-import { Printer } from "lucide-react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { Check, Circle, Printer } from "lucide-react";
 import { Link, useRouter } from "@/i18n/routing";
-import { StatusPill, btn } from "@/components/ui";
+import { Busy, StatusPill, btn, cn, field } from "@/components/ui";
 import { createUser, receive, setUser } from "@/lib/actions";
-import { GRADES, type Grade } from "@/lib/data";
+import { GRADES, PASSWORD_MIN, type Grade } from "@/lib/data";
 import type { Database } from "@/lib/supabase/database.types";
 
 type Role = Database["public"]["Enums"]["app_role"];
 const ROLES: Role[] = ["admin", "manager", "team_lead", "worker", "viewer"];
-const field = "h-10 w-full rounded-control border border-border bg-surface px-3 focus:outline-2 focus:outline-primary";
 
 /** Catalogue: creates labelled units of an item type at reception. */
 export function ReceiveForm({ types }: { types: { id: string; name: string }[] }) {
@@ -36,16 +35,16 @@ export function ReceiveForm({ types }: { types: { id: string; name: string }[] }
       }}
     >
       <label className="grid gap-1.5"><span className="label">{t("item")}</span>
-        <select name="type" required className={field}>{types.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        <select name="type" required className={field("md", "w-full")}>{types.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
       </label>
-      <label className="grid gap-1.5"><span className="label">{t("qty")}</span><input name="qty" type="number" min={1} max={200} defaultValue={1} required className={field} /></label>
+      <label className="grid gap-1.5"><span className="label">{t("qty")}</span><input name="qty" type="number" min={1} max={200} defaultValue={1} required className={field("md", "w-full tabular-nums")} /></label>
       <label className="grid gap-1.5"><span className="label">{t("grade")}</span>
-        <select name="grade" className={field}>{GRADES.slice(0, 3).map((g) => <option key={g}>{g}</option>)}</select>
+        <select name="grade" className={field("md", "w-full")}>{GRADES.slice(0, 3).map((g) => <option key={g}>{g}</option>)}</select>
       </label>
-      <button type="submit" disabled={pending} className={btn("primary")}>{t("receive")}</button>
-      {error && <p role="alert" className="rounded-control bg-grade-e-bg px-3 py-2 font-semibold text-grade-e-fg md:col-span-4">{error}</p>}
+      <button type="submit" disabled={pending} aria-busy={pending} className={btn("primary")}><Busy on={pending} />{t("receive")}</button>
+      {error && <p role="alert" className="reveal rounded-control bg-grade-e-bg px-3 py-2 font-semibold text-grade-e-fg md:col-span-4">{error}</p>}
       {codes && codes.length > 0 && (
-        <p role="status" className="flex flex-wrap items-center gap-3 rounded-control bg-grade-a-bg px-3 py-2 text-grade-a-fg md:col-span-4">
+        <p role="status" className="reveal flex flex-wrap items-center gap-3 rounded-control bg-grade-a-bg px-3 py-2 text-grade-a-fg md:col-span-4">
           <span className="font-semibold">{t("received", { n: codes.length, first: codes[0], last: codes[codes.length - 1] })}</span>
           {/* shortcut: codes travel in the URL, so one batch of 200 is the ceiling; store label_print_job rows for bigger runs. */}
           <Link href={`/labels?codes=${codes.join(",")}`} className="inline-flex items-center gap-1.5 font-semibold underline">
@@ -78,7 +77,7 @@ export function UsersAdmin({ users, me, isAdmin }: { users: StaffRow[]; me: stri
   return (
     <>
       {message && (
-        <p role="status" className={`mx-5 mb-3 rounded-control px-3 py-2 font-semibold ${message.ok ? "bg-grade-a-bg text-grade-a-fg" : "bg-grade-e-bg text-grade-e-fg"}`}>{message.text}</p>
+        <p key={message.text} role="status" className={`reveal mx-5 mb-3 rounded-control px-3 py-2 font-semibold ${message.ok ? "bg-grade-a-bg text-grade-a-fg" : "bg-grade-e-bg text-grade-e-fg"}`}>{message.text}</p>
       )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px]">
@@ -93,7 +92,7 @@ export function UsersAdmin({ users, me, isAdmin }: { users: StaffRow[]; me: stri
                 <td className="px-5 py-3 font-semibold">{u.name}{u.id === me && <span className="ms-2 text-[12px] font-normal text-faint">{t("you")}</span>}</td>
                 <td className="px-5 py-3">
                   {isAdmin && u.id !== me ? (
-                    <select value={u.role} disabled={pending} aria-label={t("roleOf", { name: u.name })} onChange={(ev) => run(() => setUser(u.id, ev.target.value as Role, u.active), t("saved"))} className={`${field} w-44`}>
+                    <select value={u.role} disabled={pending} aria-label={t("roleOf", { name: u.name })} onChange={(ev) => run(() => setUser(u.id, ev.target.value as Role, u.active), t("saved"))} className={field("md", "w-44")}>
                       {ROLES.map((r) => <option key={r} value={r}>{c(`role.${r}`)}</option>)}
                     </select>
                   ) : (
@@ -118,23 +117,24 @@ export function UsersAdmin({ users, me, isAdmin }: { users: StaffRow[]; me: stri
       </div>
       {isAdmin && (
         <form
-          className="grid items-end gap-3 border-t border-border p-5 md:grid-cols-3 xl:grid-cols-6"
+          className="grid items-start gap-3 border-t border-border p-5 md:grid-cols-3 xl:grid-cols-6"
           onSubmit={(ev) => {
             ev.preventDefault();
             const form = ev.currentTarget;
             run(() => createUser(new FormData(form)), t("created"), () => form.reset());
           }}
         >
-          <label className="grid gap-1.5"><span className="label">{t("col.name")}</span><input name="name" required maxLength={120} className={field} /></label>
-          <label className="grid gap-1.5"><span className="label">{t("email")}</span><input name="email" type="email" required className={field} dir="ltr" /></label>
-          <label className="grid gap-1.5"><span className="label">{t("password")}</span><input name="password" type="text" required minLength={10} autoComplete="off" className={field} dir="ltr" /></label>
+          <label className="grid gap-1.5"><span className="label">{t("col.name")}</span><input name="name" required maxLength={120} className={field("md", "w-full")} /></label>
+          <label className="grid gap-1.5"><span className="label">{t("email")}</span><input name="email" type="email" required className={field("md", "w-full")} dir="ltr" /></label>
+          <PasswordField label={t("password")} />
           <label className="grid gap-1.5"><span className="label">{t("col.role")}</span>
-            <select name="role" defaultValue="worker" className={field}>{ROLES.map((r) => <option key={r} value={r}>{c(`role.${r}`)}</option>)}</select>
+            <select name="role" defaultValue="worker" className={field("md", "w-full")}>{ROLES.map((r) => <option key={r} value={r}>{c(`role.${r}`)}</option>)}</select>
           </label>
           <label className="grid gap-1.5"><span className="label">{t("col.language")}</span>
-            <select name="language" className={field}><option value="fr">Français</option><option value="ar">العربية</option></select>
+            <select name="language" className={field("md", "w-full")}><option value="fr">Français</option><option value="ar">العربية</option></select>
           </label>
-          <button type="submit" disabled={pending} className={btn("primary")}>{t("add")}</button>
+          {/* Top-aligned row (the password rule adds a line): the button lines up with the inputs, below their labels. */}
+          <button type="submit" disabled={pending} aria-busy={pending} className={btn("primary", "md", "md:mt-[22px]")}><Busy on={pending} />{t("add")}</button>
         </form>
       )}
     </>
@@ -146,5 +146,47 @@ export function PrintButton({ label }: { label: string }) {
     <button type="button" className={btn("primary")} onClick={() => window.print()}>
       <Printer className="size-4" aria-hidden /> {label}
     </button>
+  );
+}
+
+/**
+ * New account password with its rule checked as the admin types (M19): the same PASSWORD_MIN the
+ * createUser action enforces, shown in words and with an icon, never colour alone. The rule line is
+ * the field's description, so it is read with the field, not announced on every keystroke. The
+ * value stays in the form only (no state, no logging).
+ */
+function PasswordField({ label }: { label: string }) {
+  const t = useTranslations("settings");
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [ok, setOk] = useState(false);
+  // The form is reset after an account is created: the rule goes back to unmet with it.
+  useEffect(() => {
+    const form = input.current?.form;
+    const reset = () => setOk(false);
+    form?.addEventListener("reset", reset);
+    return () => form?.removeEventListener("reset", reset);
+  }, []);
+  return (
+    <label className="grid gap-1.5">
+      <span className="label">{label}</span>
+      <input
+        ref={input}
+        name="password"
+        type="text"
+        required
+        minLength={PASSWORD_MIN}
+        autoComplete="off"
+        spellCheck={false}
+        aria-describedby={id}
+        onInput={(ev) => setOk(ev.currentTarget.value.length >= PASSWORD_MIN)}
+        className={field("md", "w-full")}
+        dir="ltr"
+      />
+      <span id={id} className={cn("flex items-center gap-1.5 text-[12px] transition-colors duration-[var(--t-fast)]", ok ? "text-grade-a-fg" : "text-muted")}>
+        {ok ? <Check className="size-3.5 shrink-0" aria-hidden /> : <Circle className="size-3.5 shrink-0" aria-hidden />}
+        {ok ? t("passwordOk") : t("passwordRule", { n: PASSWORD_MIN })}
+      </span>
+    </label>
   );
 }

@@ -1,12 +1,13 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Bell, Boxes, CalendarDays, ClipboardCheck, Languages, LayoutDashboard, LogOut, Map, Package,
   Palette, Ruler, Search, Settings, Smartphone, TriangleAlert, Warehouse, Wrench, type LucideIcon,
 } from "lucide-react";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
+import { LinkPending } from "@/components/motion";
 import { Avatar, cn } from "@/components/ui";
 import { signOut } from "@/lib/actions";
 import type { Database } from "@/lib/supabase/database.types";
@@ -46,6 +47,28 @@ const NAV: { group: NavKey; items: Item[] }[] = [
   { group: "settings", items: [{ key: "settings", icon: Settings, href: "/settings" }] },
 ];
 
+/**
+ * M02: one highlight slides between nav items. It moves on the click itself (the latest intent),
+ * while aria-current stays on the page actually shown until the navigation lands. Before the first
+ * measure (server render, no JS) the active link draws its own highlight, so nothing depends on it.
+ */
+function useNavIndicator(target: string | undefined) {
+  const nav = useRef<HTMLElement>(null);
+  const [box, setBox] = useState<{ top: number; height: number; animate: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const measure = (animate: boolean) => {
+      const el = target ? nav.current?.querySelector<HTMLElement>(`[data-nav="${target}"]`) : null;
+      setBox((prev) => (el ? { top: el.offsetTop, height: el.offsetHeight, animate: animate && prev != null } : null));
+    };
+    measure(true);
+    // Fonts and zoom change item heights: measure again without animating.
+    const ro = new ResizeObserver(() => measure(false));
+    if (nav.current) ro.observe(nav.current);
+    return () => ro.disconnect();
+  }, [target]);
+  return { nav, box };
+}
+
 export function Sidebar() {
   const t = useTranslations("nav");
   const pathname = usePathname();
@@ -53,6 +76,10 @@ export function Sidebar() {
   const active = NAV.flatMap((g) => g.items)
     .filter((i) => i.href && pathname.startsWith(i.match ?? i.href))
     .sort((a, b) => (b.match ?? b.href)!.length - (a.match ?? a.href)!.length)[0]?.key;
+  // The item just clicked, until the route changes (then `active` is the truth again).
+  const [going, setGoing] = useState<{ key: NavKey; from: string } | null>(null);
+  const target = going && going.from === pathname ? going.key : active;
+  const { nav, box } = useNavIndicator(target);
 
   return (
     <aside className="sticky top-0 hidden h-dvh print:!hidden w-64 shrink-0 flex-col border-e border-border bg-surface lg:flex">
@@ -63,7 +90,17 @@ export function Sidebar() {
           <div className="text-[12px] text-faint">Concorde Events</div>
         </div>
       </div>
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+      <nav ref={nav} className="relative isolate flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+        {box && (
+          <span
+            aria-hidden
+            className={cn(
+              "nav-indicator absolute inset-x-3 top-0 -z-10 rounded-control bg-primary-soft",
+              box.animate && "transition-[translate,height] duration-[var(--t-ui)] ease-[var(--ease-out)]",
+            )}
+            style={{ translate: `0 ${box.top}px`, height: box.height }}
+          />
+        )}
         {NAV.map(({ group, items }) => (
           <div key={group}>
             <div className="label px-3 pb-1.5">{t(group)}</div>
@@ -77,16 +114,22 @@ export function Sidebar() {
                       <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-white">{badge}</span>
                     )}
                     {!href && <span className="text-[11px] text-faint">{t("soon")}</span>}
+                    {href && <LinkPending />}
                   </>
                 );
-                const cls = "flex h-9 items-center gap-3 rounded-control px-3 font-medium";
+                const cls = "flex h-9 items-center gap-3 rounded-control px-3 font-medium transition-colors duration-[var(--t-fast)]";
+                const lit = target === key;
                 return (
                   <li key={key}>
                     {href ? (
                       <Link
                         href={href}
+                        data-nav={key}
                         aria-current={active === key ? "page" : undefined}
-                        className={cn(cls, active === key ? "bg-primary-soft text-primary" : "text-muted hover:bg-bg hover:text-text")}
+                        onClick={(ev) => {
+                          if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0 && key !== active) setGoing({ key, from: pathname });
+                        }}
+                        className={cn(cls, lit ? cn("text-primary", !box && "bg-primary-soft") : "text-muted hover:bg-bg hover:text-text")}
                       >
                         {inner}
                       </Link>
@@ -156,7 +199,7 @@ export function TopBar({ user, today }: { user: { name: string; role: AppRole };
           onChange={(e) => setQ(e.target.value)}
           placeholder={t("search")}
           aria-label={t("search")}
-          className="h-10 w-full rounded-control border border-border bg-bg ps-9 pe-3 placeholder:text-faint focus:bg-surface focus:outline-2 focus:outline-primary"
+          className="h-10 w-full rounded-control border border-control bg-bg ps-9 pe-3 placeholder:text-faint transition-colors focus:border-primary focus:bg-surface focus:outline-2 focus:outline-offset-0 focus:outline-primary"
         />
       </form>
       <div className="ms-auto flex items-center gap-5 text-muted">

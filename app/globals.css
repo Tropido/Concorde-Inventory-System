@@ -1,18 +1,31 @@
 @import "tailwindcss";
 
-/* Concorde Stock design tokens (design spec, "Design system").
-   Recolour the whole app by changing --brand: primary-soft and focus rings derive from it. */
+/* Concorde Stock design tokens (design spec, "Design system"): the one source for colour, type,
+   depth, shape and motion. Recolour the whole app by changing --brand: primary-soft, hover and
+   focus rings derive from it. docs/DESIGN.md lists the tokens and where each motion is used. */
 :root {
   --brand: #1f5c45;
+
+  /* Motion: durations and curves (motion-typography-dashboard M01–M26). Functional, never decorative. */
+  --t-press: 80ms; /* finger down */
+  --t-fast: 150ms; /* colour, small state changes */
+  --t-ui: 220ms; /* indicators, reveals, release spring */
+  --t-layout: 320ms; /* connectors, step changes */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-std: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-press: cubic-bezier(0.34, 1.35, 0.64, 1); /* small overshoot on release only */
 }
 
 @theme inline {
   --color-bg: #f4f5f2;
   --color-surface: #ffffff;
   --color-border: #e3e6e1;
+  /* Form control outlines: at least 3:1 on white and on bg (WCAG 1.4.11), unlike the decorative border. */
+  --color-control: #848e89;
   --color-text: #15201b;
   --color-muted: #5b6862;
-  --color-faint: #6b7770;
+  /* 4.7:1 on bg, 5.2:1 on white (was #6b7770: 4.3:1 on bg). */
+  --color-faint: #647069;
   --color-primary: var(--brand);
   --color-primary-soft: color-mix(in srgb, var(--brand) 11%, #ffffff);
   --color-primary-hover: color-mix(in srgb, var(--brand) 86%, #000000);
@@ -57,28 +70,32 @@
   --font-sans: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
 
-  /* Type scale. */
+  /* Type scale. Unitless line heights (same pixels at the design sizes) so they follow text zoom
+     and spacing overrides; the page title scales between phone and desktop. */
   --text-kpi: 30px;
-  --text-kpi--line-height: 36px;
+  --text-kpi--line-height: 1.2;
   --text-kpi--font-weight: 600;
-  --text-title: 24px;
-  --text-title--line-height: 32px;
+  --text-kpi--letter-spacing: -0.02em;
+  --text-title: clamp(1.375rem, 1.15rem + 0.55vw, 1.5rem);
+  --text-title--line-height: 1.3;
   --text-title--font-weight: 700;
+  --text-title--letter-spacing: -0.015em;
   --text-card: 15px;
-  --text-card--line-height: 22px;
+  --text-card--line-height: 1.4667;
   --text-card--font-weight: 600;
   --text-body: 13.5px;
-  --text-body--line-height: 20px;
+  --text-body--line-height: 1.4815;
   --text-label: 11px;
-  --text-label--line-height: 16px;
+  --text-label--line-height: 1.4545;
   --text-label--font-weight: 600;
   --text-code: 12.5px;
-  --text-code--line-height: 18px;
+  --text-code--line-height: 1.44;
   --text-mtitle: 22px;
-  --text-mtitle--line-height: 28px;
+  --text-mtitle--line-height: 1.2727;
   --text-mtitle--font-weight: 700;
+  --text-mtitle--letter-spacing: -0.01em;
   --text-mbutton: 18px;
-  --text-mbutton--line-height: 24px;
+  --text-mbutton--line-height: 1.3333;
   --text-mbutton--font-weight: 700;
 
   --radius-chip: 8px;
@@ -86,8 +103,9 @@
   --radius-card: 14px;
   --radius-mcard: 18px;
 
-  --shadow-card: 0 1px 2px rgb(21 32 27 / 0.04), 0 1px 1px rgb(21 32 27 / 0.03);
-  --shadow-float: 0 10px 28px -8px rgb(21 32 27 / 0.22), 0 2px 6px rgb(21 32 27 / 0.06);
+  /* Depth: contact shadow + soft ambient shadow + a faint top edge highlight (V03). */
+  --shadow-card: 0 1px 2px rgb(21 32 27 / 0.05), 0 6px 16px -8px rgb(21 32 27 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.6);
+  --shadow-float: 0 2px 6px rgb(21 32 27 / 0.07), 0 14px 32px -10px rgb(21 32 27 / 0.24), inset 0 1px 0 rgb(255 255 255 / 0.5);
 }
 
 /* In the base layer so utilities can still override them. */
@@ -97,13 +115,27 @@
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 13.5px;
-    line-height: 20px;
+    line-height: 1.4815;
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Arabic script reads better a touch larger at the same nominal size. */
+  /* Arabic script reads better a touch larger at the same nominal size, with a little more leading. */
   html[lang="ar"] body {
     font-size: 14.5px;
+    line-height: 1.6;
+  }
+
+  /* Short headings balance their lines; prose avoids a lone last word (progressive enhancement). */
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Tracking is for Latin headings only: letter spacing breaks Arabic joins. */
+  :lang(ar) :is(h1, h2, h3, .text-title, .text-kpi, .text-mtitle) {
+    letter-spacing: normal;
   }
 
   /* One outline icon set at 1.75 px stroke. */
@@ -129,6 +161,11 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-faint);
+  /* Arabic: no tracking (it breaks letter joins) and a size that stays legible without capitals. */
+  &:lang(ar) {
+    letter-spacing: normal;
+    font-size: 12px;
+  }
 }
 
 @utility code {
@@ -156,4 +193,162 @@
 @keyframes shimmer {
   from { background-position: -200% 0; }
   to { background-position: 200% 0; }
+}
+
+/* ---------- Motion primitives: one place, reused by components/ui.tsx and components/motion.tsx ----------
+   Each one animates transform/opacity only, is interruptible (CSS transitions retarget from where
+   they are), and has a reduced-motion fallback at the end of this file. */
+
+@keyframes rise-in {
+  from { opacity: 0; translate: 0 10px; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes turn {
+  to { rotate: 1turn; }
+}
+@keyframes step-in {
+  from { opacity: 0; translate: calc(var(--step-dir, 1) * var(--flip, 1) * 24px) 0; }
+}
+@keyframes particle {
+  to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4); }
+}
+
+@layer components {
+  /* M01 tactile press: the plate behind the label shrinks and springs back; the element itself (its
+     hit area) never moves, so a press at the very edge still clicks. Variants set --press-bg/-ring. */
+  .press {
+    position: relative;
+    isolation: isolate;
+  }
+  .press::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--press-bg, transparent);
+    box-shadow: var(--press-ring, none);
+    transition: transform var(--t-ui) var(--ease-press), background-color var(--t-fast) var(--ease-std);
+  }
+  .press:active:not(:disabled)::before {
+    transform: scale(0.96);
+    transition-duration: var(--t-press), var(--t-fast);
+    transition-timing-function: var(--ease-std);
+  }
+
+  /* M14 entrance on a list's first paint, staggered by --i (total delay capped at 240 ms). */
+  .enter {
+    animation: rise-in 300ms var(--ease-out) both;
+    animation-delay: calc(min(var(--i, 0), 6) * 40ms);
+  }
+
+  /* M04/M15/M26: a block that appears (detail row, status message, empty state) fades in from just above. */
+  .reveal {
+    transition: opacity var(--t-ui) var(--ease-out), translate var(--t-ui) var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+  /* M13/M26: a row that was just decided leaves before the server's refreshed list replaces it. */
+  .leave {
+    opacity: 0;
+    translate: 0 -4px;
+    transition: opacity var(--t-fast) var(--ease-std), translate var(--t-fast) var(--ease-std);
+    pointer-events: none;
+  }
+
+  /* M09 wizard steps enter from the side they come from (--step-dir: 1 forward, -1 back; mirrored in RTL). */
+  .step-in {
+    animation: step-in var(--t-layout) var(--ease-out) both;
+  }
+  [dir="rtl"] .step-in {
+    --flip: -1;
+  }
+
+  /* M17 connector between two steps: a neutral track, filled only once the earlier step is done. */
+  .connector {
+    position: relative;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: var(--color-border);
+  }
+  .connector::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--color-primary);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--t-layout) var(--ease-out);
+  }
+  [dir="rtl"] .connector::after {
+    transform-origin: right;
+  }
+  .connector[data-done]::after {
+    transform: scaleX(1);
+  }
+
+  /* M18 skeleton blocks (decorative; the container carries aria-busy and a status text). */
+  .skeleton {
+    border-radius: 6px;
+    background: linear-gradient(90deg, #eef0ed 25%, #f6f7f5 50%, #eef0ed 75%) 0 0 / 200% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+
+  /* M15 busy icon: shows only if the operation lasts more than 150 ms, so fast answers never flash. */
+  .spin-in {
+    animation: fade-in 120ms linear 150ms both, turn 0.9s linear infinite;
+  }
+
+  /* M24 particle (aria-hidden, pointer-events none, removed when its animation ends). */
+  .particle {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: 6px;
+    height: 6px;
+    margin: -3px;
+    border-radius: 9999px;
+    pointer-events: none;
+    animation: particle 460ms var(--ease-out) forwards;
+  }
+}
+
+/* Reduced motion: no movement, no shimmer, no stagger; colours and final states stay, and the busy
+   icon keeps turning slowly because it is the only sign that something is still happening. */
+@media (prefers-reduced-motion: reduce) {
+  .press::before,
+  .reveal,
+  .leave,
+  .connector::after,
+  .nav-indicator {
+    transition-property: background-color, color !important;
+  }
+  .press:active:not(:disabled)::before {
+    transform: none;
+  }
+  .enter,
+  .step-in,
+  .skeleton {
+    animation: none !important;
+  }
+  .reveal {
+    @starting-style {
+      opacity: 1;
+      translate: none;
+    }
+  }
+  .leave {
+    translate: none;
+  }
+  .spin-in {
+    animation: turn 2s linear infinite;
+  }
+  .particle {
+    display: none;
+  }
 }

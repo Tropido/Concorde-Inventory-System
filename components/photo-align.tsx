@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, Check, LoaderCircle, Trash2 } from "lucide-react";
 import { btn, cn } from "@/components/ui";
-import { apply, convex, homography, outputSize, type Pt } from "@/lib/homography";
+import { convex, homography, outputSize, warp, type Pt } from "@/lib/homography";
 
 export type AlignedPhoto = { blob: Blob; url: string; corners: Pt[] };
 
@@ -83,24 +83,8 @@ export function PhotoAlign({ sheet, value, onChange }: { sheet: { l: number; w: 
       out.height = H;
       const ctx = out.getContext("2d")!;
       const img = ctx.createImageData(W, H);
-      const d = img.data;
-      // Each output pixel fetches its colour from the photo (bilinear).
-      for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++) {
-          const [sx, sy] = apply(h, [x + 0.5, y + 0.5]);
-          const x0 = Math.min(source.w - 2, Math.max(0, Math.floor(sx - 0.5)));
-          const y0 = Math.min(source.h - 2, Math.max(0, Math.floor(sy - 0.5)));
-          const fx = Math.min(1, Math.max(0, sx - 0.5 - x0));
-          const fy = Math.min(1, Math.max(0, sy - 0.5 - y0));
-          const i00 = (y0 * source.w + x0) * 4;
-          const i10 = i00 + 4;
-          const i01 = i00 + source.w * 4;
-          const i11 = i01 + 4;
-          const o = (y * W + x) * 4;
-          for (let c = 0; c < 3; c++)
-            d[o + c] = (src[i00 + c] * (1 - fx) + src[i10 + c] * fx) * (1 - fy) + (src[i01 + c] * (1 - fx) + src[i11 + c] * fx) * fy;
-          d[o + 3] = 255;
-        }
+      // Each output pixel fetches its colour from the photo (bilinear): lib/homography.ts.
+      warp(src, source.w, source.h, img.data, W, H, h);
       ctx.putImageData(img, 0, 0);
       let blob: Blob | null = null;
       for (const q of [0.8, 0.7, 0.6, 0.5]) {

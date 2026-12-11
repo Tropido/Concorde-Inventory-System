@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import { AlertTriangle, Camera, Check, CheckCircle2, RotateCcw } from "lucide-react";
 import { Link, useRouter } from "@/i18n/routing";
-import { DamageChip, GRADE_CLS, GradeBadge, UnitCard, btn, cn } from "@/components/ui";
+import { Busy, DamageChip, GRADE_CLS, GradeBadge, UnitCard, btn, cn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
 import { inspect } from "@/lib/actions";
 import { GRADES, TAGS, type Grade, type Tag } from "@/lib/data";
@@ -71,7 +71,7 @@ export function InspectionForm({
     return (
       <>
         <MobileHeader title={t("title")} />
-        <div className="flex flex-1 flex-col items-center px-6 pt-10 text-center" role="status">
+        <div className="reveal flex flex-1 flex-col items-center px-6 pt-10 text-center" role="status">
           <span className="grid size-20 place-items-center rounded-full bg-grade-a-bg text-grade-a-fg">
             <CheckCircle2 className="size-11" aria-hidden />
           </span>
@@ -186,11 +186,12 @@ export function InspectionForm({
 
       <div className="sticky bottom-0 border-t border-border bg-surface/95 p-4 backdrop-blur">
         {error && (
-          <p role="alert" className="mb-3 flex items-start gap-2 rounded-control bg-grade-e-bg p-3 font-semibold text-grade-e-fg">
+          <p role="alert" className="reveal mb-3 flex items-start gap-2 rounded-control bg-grade-e-bg p-3 font-semibold text-grade-e-fg">
             <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden /> {error}
           </p>
         )}
-        <button type="button" disabled={!canSave} onClick={() => save(grade!, tags)} className={btn("primary", "lg", "w-full")}>
+        <button type="button" disabled={!canSave} aria-busy={pending} onClick={() => save(grade!, tags)} className={btn("primary", "lg", "w-full")}>
+          <Busy on={pending} className="size-5" />
           {pending ? t("saving") : t("save")}
         </button>
         {!canSave && !pending && <p className="mt-2 text-center text-[13px] text-muted">{grade == null ? t("needGrade") : t("needPhoto")}</p>}

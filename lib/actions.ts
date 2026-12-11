@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { GRADES, TAGS, type Grade, type Tag } from "@/lib/data";
+import { GRADES, PASSWORD_MIN, TAGS, type Grade, type Tag } from "@/lib/data";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient, getStaff } from "@/lib/supabase/server";
 import fr from "@/messages/fr.json";
@@ -301,7 +301,7 @@ export async function createUser(form: FormData): Promise<Result> {
   if (!admin) return { ok: false, error: "forbidden" };
   const role = text(form, "role") as Enums["app_role"];
   const password = String(form.get("password") ?? "");
-  if (!ROLES.includes(role) || password.length < 10 || !text(form, "name")) return { ok: false, error: "weakPassword" };
+  if (!ROLES.includes(role) || password.length < PASSWORD_MIN || !text(form, "name")) return { ok: false, error: "weakPassword" };
   const { data, error } = await admin.auth.admin.createUser({
     email: text(form, "email"),
     password,

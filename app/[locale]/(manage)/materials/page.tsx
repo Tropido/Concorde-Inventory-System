@@ -1,12 +1,12 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Scissors } from "lucide-react";
 import { Link } from "@/i18n/routing";
-import { Card, EmptyState, GradeBadge, PageHeader, Progress, StatusPill, btn, cn } from "@/components/ui";
+import { Card, EmptyState, GradeBadge, PageHeader, Progress, StatusPill, btn, cn, field as fieldStyle } from "@/components/ui";
 import { nameIn, num } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
-const field = "h-10 w-full rounded-control border border-border bg-surface px-3 focus:outline-2 focus:outline-primary";
+const field = fieldStyle("md", "w-full");
 const int = (v: string | undefined, fallback: number) => Math.max(0, Math.round(Number(v)) || fallback);
 
 /** Offcut search: stored material pieces that fit a requested size, smallest first to keep waste low. */

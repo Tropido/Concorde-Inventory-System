@@ -42,11 +42,11 @@ export default async function Dashboard({ params }: { params: Promise<{ locale: 
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
-        <KpiTile label={t("kpiStock")} value={num(total)} />
-        <KpiTile label={t("kpiOut")} value={num(out)} badge={{ tone: "blue", text: t("kpiOutBadge", { n: (events ?? []).filter((e) => e.status === "dispatched").length }) }} />
-        <KpiTile label={t("kpiService")} value={num(inInspection.count ?? 0)} />
-        <KpiTile label={t("kpiDamages")} value={num((charges ?? []).reduce((s, c) => s + (c.charged_tnd ?? 0), 0))} unit="TND" />
-        <KpiTile label={t("kpiOccupancy")} value={String(map.occupancy)} unit="%" />
+        <KpiTile label={t("kpiStock")} value={total} />
+        <KpiTile label={t("kpiOut")} value={out} badge={{ tone: "blue", text: t("kpiOutBadge", { n: (events ?? []).filter((e) => e.status === "dispatched").length }) }} />
+        <KpiTile label={t("kpiService")} value={inInspection.count ?? 0} />
+        <KpiTile label={t("kpiDamages")} value={(charges ?? []).reduce((s, c) => s + (c.charged_tnd ?? 0), 0)} unit="TND" />
+        <KpiTile label={t("kpiOccupancy")} value={map.occupancy} unit="%" />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">

@@ -1,11 +1,12 @@
 import { useTranslations } from "next-intl";
 import {
-  ArrowRightLeft, Bluetooth, ClipboardCheck, ImageIcon, Inbox, ListChecks, MapPin, PackageCheck, PackageMinus,
+  ArrowRightLeft, Bluetooth, Check, ClipboardCheck, ImageIcon, Inbox, ListChecks, Loader2, MapPin, PackageCheck, PackageMinus,
   PackagePlus, Plus, RefreshCw, Ruler, Scissors, TagIcon, Trash2, Truck, Undo2, WifiOff, Wrench,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Grade, Tag, Tone } from "@/lib/data";
 import type { Database } from "@/lib/supabase/database.types";
+import { AnimatedNumber } from "@/components/motion";
 
 export const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -121,16 +122,20 @@ export function DamageChip({
 
 type Variant = "primary" | "secondary" | "danger" | "ghost" | "dangerGhost";
 type Size = "sm" | "md" | "tap" | "lg" | "xl" | "icon";
-/** `extra` is for layout (width, margin) only: it cannot override colour, height or padding set here. */
+/**
+ * `extra` is for layout (width, margin) only: it cannot override colour, height or padding set here.
+ * The fill is drawn on a plate behind the label (`press`, app/globals.css) that shrinks a little
+ * while pressed (M01); the button's own box, its hit area, does not move.
+ */
 export function btn(variant: Variant = "primary", size: Size = "md", extra?: string) {
   return cn(
-    "inline-flex items-center justify-center gap-2 font-semibold transition-colors select-none disabled:pointer-events-none disabled:opacity-45",
+    "press inline-flex items-center justify-center gap-2 font-semibold transition-colors select-none disabled:pointer-events-none disabled:opacity-45",
     {
-      primary: "bg-primary text-white hover:bg-primary-hover",
-      secondary: "border border-border bg-surface text-text hover:bg-bg",
-      danger: "bg-grade-e text-white hover:bg-grade-e-fg",
-      ghost: "text-muted hover:bg-bg hover:text-text",
-      dangerGhost: "text-grade-e-fg hover:bg-grade-e-bg",
+      primary: "text-white [--press-bg:var(--color-primary)] hover:[--press-bg:var(--color-primary-hover)]",
+      secondary: "text-text [--press-bg:var(--color-surface)] [--press-ring:inset_0_0_0_1px_var(--color-border)] hover:[--press-bg:var(--color-bg)]",
+      danger: "text-white [--press-bg:var(--color-grade-e)] hover:[--press-bg:var(--color-grade-e-fg)]",
+      ghost: "text-muted hover:text-text hover:[--press-bg:var(--color-bg)] active:[--press-bg:var(--color-bg)]",
+      dangerGhost: "text-grade-e-fg hover:[--press-bg:var(--color-grade-e-bg)] active:[--press-bg:var(--color-grade-e-bg)]",
     }[variant],
     {
       icon: "size-10 shrink-0 rounded-control",
@@ -142,6 +147,75 @@ export function btn(variant: Variant = "primary", size: Size = "md", extra?: str
       xl: "h-[76px] rounded-mcard px-6 text-[20px] font-bold",
     }[size],
     extra,
+  );
+}
+
+/**
+ * Text inputs and selects. The outline uses `border-control` (3:1 against white and bg) so the
+ * field is visible as a field; `extra` is for width and layout only, like `btn`.
+ */
+export function field(size: "md" | "lg" = "md", extra?: string) {
+  return cn(
+    "rounded-control border border-control bg-surface text-text placeholder:text-faint transition-[border-color,box-shadow] focus:border-primary focus:outline-2 focus:outline-offset-0 focus:outline-primary disabled:bg-bg disabled:text-muted aria-[invalid=true]:border-grade-e",
+    // lg is for phones and the sign-in page: 16 px text, so iOS Safari does not zoom the page on focus.
+    size === "md" ? "h-10 px-3" : "h-12 px-3.5 text-[16px]",
+    extra,
+  );
+}
+
+/** M15 busy icon for a pending button: appears only past 150 ms, so quick answers never flash. */
+export function Busy({ on, className }: { on: boolean; className?: string }) {
+  return on ? <Loader2 className={cn("spin-in size-4 shrink-0", className)} aria-hidden /> : null;
+}
+
+/* ---------- Connected steps (M17) ---------- */
+
+/**
+ * Steps joined by connectors. A connector fills only when the step before it is done, and fills
+ * with a short animation when that happens while the page is open. The current step carries
+ * aria-current="step"; done steps say so in words, not only with a check mark.
+ */
+export function Steps({
+  labels,
+  current,
+  doneLabel,
+  label,
+  size = "md",
+  className,
+}: {
+  labels: ReactNode[];
+  current: number;
+  doneLabel: string;
+  label?: string;
+  size?: "sm" | "md";
+  className?: string;
+}) {
+  return (
+    <ol className={cn("flex", className)} aria-label={label}>
+      {labels.map((text, i) => (
+        <li key={i} aria-current={i === current ? "step" : undefined} className={cn("relative flex flex-1 flex-col items-center gap-1.5 text-center", size === "md" ? "min-w-[118px]" : "min-w-0")}>
+          <div className="flex w-full items-center">
+            <span className={cn("connector flex-1", i === 0 && "invisible")} data-done={i <= current ? "" : undefined} aria-hidden />
+            <span
+              className={cn(
+                "grid shrink-0 place-items-center rounded-full font-bold transition-[background-color,color,box-shadow] duration-[var(--t-ui)]",
+                size === "md" ? "size-8 text-[12.5px]" : "size-7 text-[12px]",
+                i < current && "bg-primary text-white",
+                i === current && "bg-surface text-primary ring-2 ring-primary",
+                i > current && "bg-neutral-bg text-faint",
+              )}
+            >
+              {i < current ? <Check className="size-4" aria-hidden /> : i + 1}
+            </span>
+            <span className={cn("connector flex-1", i === labels.length - 1 && "invisible")} data-done={i < current ? "" : undefined} aria-hidden />
+          </div>
+          <span className={cn("text-[12.5px] leading-tight", i === current ? "font-semibold text-text" : "text-muted")}>
+            {text}
+            {i < current && <span className="sr-only"> · {doneLabel}</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -161,9 +235,11 @@ export function Card({
   pad?: boolean;
 }) {
   return (
-    <section className={cn("rounded-card border border-border bg-surface shadow-card", className)}>
+    // min-w-0: inside a grid or flex column a wide table scrolls within its card instead of
+    // stretching the page past the screen (it did on the event page at 390 px).
+    <section className={cn("min-w-0 rounded-card border border-border bg-surface shadow-card", className)}>
       {title && (
-        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-5 pt-4 pb-3">
           <h2 className="text-card">{title}</h2>
           {action}
         </header>
@@ -195,19 +271,21 @@ export function KpiTile({
   bars,
 }: {
   label: string;
-  value: string;
+  /** A number counts to its new value when the page refreshes after a save (M03); a string is shown as is. */
+  value: string | number;
   unit?: string;
   badge?: { tone: Tone; text: string };
   bars?: number[];
 }) {
   const max = bars ? Math.max(...bars) : 1;
   return (
-    <div className="rounded-card border border-border bg-surface p-5 shadow-card">
-      <div className="label truncate" title={label}>{label}</div>
+    <div className="@container min-w-0 rounded-card border border-border bg-surface p-5 shadow-card">
+      {/* Wraps to two lines on a narrow tile rather than hiding the end of the label. */}
+      <div className="label line-clamp-2" title={label}>{label}</div>
       <div className="mt-3 flex items-end justify-between gap-3">
-        <div className="text-kpi tabular-nums">
-          {value}
-          {unit && <span className="ms-1 text-[15px] font-medium text-muted">{unit}</span>}
+        <div className="text-[24px] leading-[1.2] font-semibold tracking-[-0.02em] tabular-nums @[11rem]:text-kpi">
+          {typeof value === "number" ? <AnimatedNumber value={value} /> : value}
+          {unit && <span className="ms-1 text-[15px] font-medium tracking-normal text-muted">{unit}</span>}
         </div>
         {bars && (
           <div className="flex h-8 items-end gap-[3px]" aria-hidden>
@@ -251,7 +329,8 @@ export function Progress({
       className={cn("overflow-hidden rounded-full bg-neutral-bg", thick ? "h-2.5" : "h-1.5", className)}
     >
       <div
-        className={cn("h-full rounded-full", { primary: "bg-primary", amber: "bg-grade-c", red: "bg-grade-e" }[tone])}
+        // A refreshed value slides to its new width (no movement on first paint or under reduced motion).
+        className={cn("h-full rounded-full transition-[width] duration-[var(--t-layout)] ease-[var(--ease-out)] motion-reduce:transition-none", { primary: "bg-primary", amber: "bg-grade-c", red: "bg-grade-e" }[tone])}
         style={{ width: `${pct}%` }}
       />
     </div>
@@ -480,25 +559,37 @@ export function TimelineItem({
 
 /* ---------- Empty and loading states ---------- */
 
-export function EmptyState({ title, hint }: { title: string; hint: string }) {
+/**
+ * A confirmed empty collection: icon, one line, one hint, optionally one next action. `reveal`
+ * fades it in when it replaces the last item that just left (M26), not on a plain first load.
+ * `children` sits next to the icon (e.g. a completion burst).
+ */
+export function EmptyState({ title, hint, action, reveal, children }: { title: string; hint: string; action?: ReactNode; reveal?: boolean; children?: ReactNode }) {
   return (
-    <div className="grid place-items-center gap-2 px-6 py-10 text-center">
-      <span className="grid size-11 place-items-center rounded-full bg-primary-soft text-primary">
+    <div className={cn("grid place-items-center gap-2 px-6 py-10 text-center", reveal && "reveal")}>
+      <span className="relative grid size-11 place-items-center rounded-full bg-primary-soft text-primary">
         <Inbox className="size-5" aria-hidden />
+        {children}
       </span>
       <div className="font-semibold">{title}</div>
       <div className="text-muted">{hint}</div>
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }
 
+/** One decorative placeholder block (M18): hidden from assistive tech; the list around it says it is busy. */
+export function Bone({ className }: { className?: string }) {
+  return <div className={cn("skeleton", className)} aria-hidden />;
+}
+
 export function SkeletonRows({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="space-y-3" aria-busy>
+    <div className="space-y-3" aria-hidden>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-3">
-          <div className="size-9 animate-[shimmer_1.6s_linear_infinite] rounded-chip bg-[linear-gradient(90deg,#eef0ed_25%,#f6f7f5_50%,#eef0ed_75%)] bg-[length:200%_100%]" />
-          <div className="h-3 flex-1 animate-[shimmer_1.6s_linear_infinite] rounded bg-[linear-gradient(90deg,#eef0ed_25%,#f6f7f5_50%,#eef0ed_75%)] bg-[length:200%_100%]" />
+          <Bone className="size-9 rounded-chip" />
+          <Bone className="h-3 flex-1" />
         </div>
       ))}
     </div>

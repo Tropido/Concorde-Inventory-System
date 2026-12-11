@@ -47,9 +47,9 @@ export default async function InspectionsPage({ params }: { params: Promise<{ lo
     <>
       <PageHeader title={t("title")} subtitle={t("subtitle", { date: day(new Date(), locale) })} />
       <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-3">
-        <KpiTile label={t("kpiLeft")} value={String(rows.length)} badge={rows.length ? { tone: "amber", text: t("kpiLeftBadge") } : undefined} />
-        <KpiTile label={t("kpiReviewed")} value={String(reviewed ?? 0)} />
-        <KpiTile label={t("kpiCost")} value={num(rows.reduce((s, r) => s + r.cost, 0))} unit="TND" />
+        <KpiTile label={t("kpiLeft")} value={rows.length} badge={rows.length ? { tone: "amber", text: t("kpiLeftBadge") } : undefined} />
+        <KpiTile label={t("kpiReviewed")} value={reviewed ?? 0} />
+        <KpiTile label={t("kpiCost")} value={rows.reduce((s, r) => s + r.cost, 0)} unit="TND" />
       </div>
       <ReviewQueue rows={rows} canReview={["admin", "manager", "team_lead"].includes(staff?.role ?? "")} />
     </>

@@ -4,6 +4,7 @@ import {
   Printer, Ruler, ScanLine, Scissors, Search, Truck, Warehouse, Wrench, X,
 } from "lucide-react";
 import { LabelPreview } from "@/components/label-preview";
+import { MotionSpecimens } from "@/components/motion-specimens";
 import {
   Card, DamageChip, EmptyState, FamilyNode, GRADE_CLS, GradeBadge, GunChip, KpiTile, OfflineBanner, PageHeader,
   SkeletonRows, SlotCard, StatusPill, TimelineItem, UnitCard, btn, cn,
@@ -64,6 +65,7 @@ export default async function DesignSystemPage({ params }: { params: Promise<{ l
 
         <div className="grid gap-4 xl:grid-cols-2">
           <Card title={t("scale")} pad={false}>
+            <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-y border-border bg-bg/60">
@@ -81,6 +83,7 @@ export default async function DesignSystemPage({ params }: { params: Promise<{ l
                 ))}
               </tbody>
             </table>
+            </div>
           </Card>
 
           <Card title={t("type")}>
@@ -211,6 +214,8 @@ export default async function DesignSystemPage({ params }: { params: Promise<{ l
             <SkeletonRows rows={4} />
           </Card>
         </div>
+
+        <MotionSpecimens />
 
         <Card title={t("icons")} action={<span className="text-[12px] text-faint">Lucide · 1.75 px</span>}>
           <div className="flex flex-wrap gap-2">

@@ -1,12 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from "react";
 import { AlertTriangle, CheckCircle2, Circle, CornerDownRight, Eraser, Expand, Hand, Minus, PenLine, Printer, Redo2, Scissors, Sparkles, Spline, Trash2, Undo2, Zap } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { CutPlan } from "@/components/cut-plan";
 import { PhotoAlign, type AlignedPhoto } from "@/components/photo-align";
-import { GRADE_CLS, GradeBadge, btn, cn } from "@/components/ui";
+import { Burst } from "@/components/motion";
+import { Busy, GRADE_CLS, GradeBadge, Steps, btn, cn, field as fieldStyle } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
 import { cutWithPlan } from "@/lib/actions";
 import {
@@ -15,6 +16,7 @@ import {
   type Assign, type CatalogSize, type Damage, type Grade, type Mark, type Pt,
 } from "@/lib/cut";
 import { num } from "@/lib/data";
+import { stepDirection } from "@/lib/motion";
 
 type Tool = "free" | "points" | "corner" | "edge" | "crack" | "hole";
 type Doc = { damage: Damage[]; marks: Mark[]; chosen: Record<string, Assign> };
@@ -29,7 +31,7 @@ const TOOLS: { id: Tool; Icon: typeof PenLine }[] = [
   { id: "crack", Icon: Zap },
   { id: "hole", Icon: Circle },
 ];
-const field = "h-12 w-full rounded-control border border-border bg-surface px-3 text-[16px] tabular-nums focus:outline-2 focus:outline-primary";
+const field = fieldStyle("lg", "w-full tabular-nums");
 const readMm = (s: string) => Number(s.replace(",", "."));
 
 /**
@@ -49,6 +51,7 @@ export function CutWizard({
 }) {
   const t = useTranslations("worker.cut");
   const e = useTranslations("errors");
+  const c = useTranslations("common");
   const sheet = useMemo(() => ({ l: parent.l, w: parent.w }), [parent.l, parent.w]);
   // Catalogue sizes of the same material, largest first; the parent's own size is not a child.
   const sizes: CatalogSize[] = useMemo(
@@ -60,7 +63,13 @@ export function CutWizard({
     [types, sheet],
   );
 
-  const [step, setStep] = useState(0);
+  const [step, setStepRaw] = useState(0);
+  // Direction of the last step change: the next step's controls slide in from that side (M09).
+  const [dir, setDir] = useState<-1 | 0 | 1>(0);
+  const setStep = (next: number) => {
+    setDir(stepDirection(step, next));
+    setStepRaw(next);
+  };
   const [photo, setPhoto] = useState<AlignedPhoto | null>(null);
   const [showPhoto, setShowPhoto] = useState(true);
   const [margin, setMargin] = useState(defaults.margin);
@@ -318,9 +327,11 @@ export function CutWizard({
     return (
       <>
         <MobileHeader title={t("title")} />
-        <div className="flex flex-1 flex-col px-5 pt-8" role="status">
-          <span className="mx-auto grid size-20 place-items-center rounded-full bg-grade-a-bg text-grade-a-fg">
+        <div className="reveal flex flex-1 flex-col px-5 pt-8" role="status">
+          {/* The cut is saved (the server answered with the new codes): one small burst, once (M24). */}
+          <span className="relative mx-auto grid size-20 place-items-center rounded-full bg-grade-a-bg text-grade-a-fg">
             <CheckCircle2 className="size-11" aria-hidden />
+            <Burst id={id.current} />
           </span>
           <h1 className="mt-4 text-center text-mtitle">{t("doneTitle")}</h1>
           <p className="mt-1 text-center text-muted">{t("doneHint")}</p>
@@ -405,31 +416,25 @@ export function CutWizard({
     <>
       <MobileHeader title={t("title")} back="/w/cut" />
       <div className="px-4 pt-3">
-        <ol className="grid grid-cols-4 gap-1.5" aria-label={t("stepOf", { n: step + 1 })}>
-          {STEPS.map((s, i) => (
-            <li key={s} aria-current={i === step ? "step" : undefined} className={cn("rounded-full py-1 text-center text-[12px] font-semibold", i === step ? "bg-primary text-white" : i < step ? "bg-primary-soft text-primary" : "bg-surface text-faint")}>
-              {t(`steps.${s}`)}
-            </li>
-          ))}
-        </ol>
+        <Steps size="sm" labels={STEPS.map((s) => t(`steps.${s}`))} current={step} doneLabel={c("stepDone")} label={t("stepOf", { n: step + 1 })} />
       </div>
 
       <div className="flex-1 space-y-4 px-4 pt-3 pb-4">
         {stepName === "piece" && (
-          <>
+          <div key="piece" className="step-in space-y-4" style={{ "--step-dir": dir } as CSSProperties}>
             <div className="rounded-mcard border border-border bg-surface p-3.5 shadow-card">
               <div className="truncate font-semibold" dir="auto">{parent.name}</div>
               <div className="code text-muted" dir="ltr">{parent.code} · {parent.l} × {parent.w}{parent.t ? ` × ${parent.t}` : ""} mm</div>
               <div className="mt-1.5"><GradeBadge grade={parent.grade} /></div>
             </div>
             <PhotoAlign sheet={sheet} value={photo} onChange={setPhoto} />
-          </>
+          </div>
         )}
 
         {planView}
 
         {stepName === "damage" && (
-          <>
+          <div key="damage" className="step-in space-y-4" style={{ "--step-dir": dir } as CSSProperties}>
             <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("steps.damage")}>
               {TOOLS.map(({ id: tid, Icon }) => (
                 <button
@@ -465,11 +470,11 @@ export function CutWizard({
                 <button type="button" onClick={() => commit({ ...doc, damage: [] })} className={btn("dangerGhost", "tap")}><Eraser className="size-5" aria-hidden /> {t("clear")}</button>
               )}
             </div>
-          </>
+          </div>
         )}
 
         {stepName === "cuts" && (
-          <>
+          <div key="cuts" className="step-in space-y-4" style={{ "--step-dir": dir } as CSSProperties}>
             <p className="text-[13px] text-muted">{t("cutsHint")}</p>
             <button type="button" onClick={runAuto} className={btn("secondary", "lg", "w-full")}>
               <Sparkles className="size-6" aria-hidden /> {t("auto")}
@@ -518,11 +523,11 @@ export function CutWizard({
               <input type="text" inputMode="decimal" value={kerf} onChange={(ev) => setKerf(Math.max(0, Math.min(10, readMm(ev.target.value) || 0)))} className={field} />
             </label>
             {history}
-          </>
+          </div>
         )}
 
         {stepName === "pieces" && (
-          <>
+          <div key="pieces" className="step-in space-y-4" style={{ "--step-dir": dir } as CSSProperties}>
             <p className="text-[13px] text-muted">{t("piecesHint")}</p>
             <ul className="space-y-2.5">
               {rects.map((r, i) => {
@@ -584,7 +589,7 @@ export function CutWizard({
                 );
               })}
             </ul>
-          </>
+          </div>
         )}
       </div>
 
@@ -600,7 +605,7 @@ export function CutWizard({
           </label>
         )}
         {error && (
-          <p role="alert" className="mb-3 flex items-start gap-2 rounded-control bg-grade-e-bg p-3 font-semibold text-grade-e-fg">
+          <p role="alert" className="reveal mb-3 flex items-start gap-2 rounded-control bg-grade-e-bg p-3 font-semibold text-grade-e-fg">
             <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden /> {error}
           </p>
         )}
@@ -611,8 +616,8 @@ export function CutWizard({
           {step < 3 ? (
             <button type="button" onClick={() => { setStep(step + 1); setDraft([]); setPending(null); setError(null); }} className={btn("primary", "lg", "flex-[2]")}>{t("next")}</button>
           ) : (
-            <button type="button" disabled={pending2 || sum.pieces === 0} onClick={submit} className={btn("primary", "lg", "flex-[2]")}>
-              <Scissors className="size-6" aria-hidden /> {t("confirm", { n: sum.pieces })}
+            <button type="button" disabled={pending2 || sum.pieces === 0} aria-busy={pending2} onClick={submit} className={btn("primary", "lg", "flex-[2]")}>
+              {pending2 ? <Busy on className="size-6" /> : <Scissors className="size-6" aria-hidden />} {t("confirm", { n: sum.pieces })}
             </button>
           )}
         </div>

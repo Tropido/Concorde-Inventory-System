@@ -25,7 +25,8 @@ The system is small on purpose: six base tokens, one accent, a six-step conditio
 | border | #E3E6E1 | Card and control borders |
 | text | #15201B | Main text |
 | text-muted | #5B6862 | Secondary text |
-| text-faint | #6B7770 | Labels, timestamps (still 4.5:1 on white) |
+| text-faint | #647069 | Labels, timestamps (4.7:1 on bg, 5.2:1 on white; was #6B7770, 4.3:1 on bg) |
+| control | #848E89 | Form field outlines (3:1 on white and bg, WCAG 1.4.11) |
 | primary | #1F5C45 | Main actions, active navigation |
 | primary-soft | #E6F0EA | Selected rows, active nav background |
 
@@ -56,6 +57,29 @@ The system is small on purpose: six base tokens, one accent, a six-step conditio
 | Mobile button | 18 / 700 |
 
 **Spacing and shape.** A 4 px grid; radii of 8 (chips), 10 (controls), 14 (cards) and 18 (mobile cards); two shadows, a resting card and a floating card. Mobile touch targets are at least 48 px; main worker buttons are 64–76 px tall. Icons are a single outline set at 1.75 px stroke, and directional arrows flip in Arabic.
+
+## Motion and interaction (added 11/12/2026)
+
+Tokens and primitives are in `app/globals.css`; React pieces in `components/motion.tsx`; pure logic in `lib/motion.ts` (tested). Motion is functional only, never delays a save, and every piece has a reduced-motion fallback. Full rationale and the 46-technique triage: `docs/rhe/design/implementation-report.md`.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| --t-press / --t-fast / --t-ui / --t-layout | 80 / 150 / 220 / 320 ms | finger down / colour / indicators and reveals / connectors and steps |
+| --ease-out, --ease-std, --ease-press | cubic-bezier | entering / leaving / release with a small overshoot |
+
+| Pattern | Where | Rule |
+| --- | --- | --- |
+| Press (`btn()`) | every button | the fill plate shrinks to 0.96; the button box never moves |
+| Sliding nav highlight | sidebar | moves on the click; `aria-current` follows the real page |
+| Counting KPI | `KpiTile` with a number | counts only when a refresh changes the value |
+| Connected steps (`Steps`) | event lifecycle, cut wizard | a connector fills only when the step before it is done |
+| Step direction | cut wizard | next enters from the inline end, back from the start (mirrored in Arabic) |
+| Busy (`Busy`, `LinkPending`) | save buttons, nav links | appears only past 150 ms; the real pending state |
+| Reveal / leave | messages, review rows, empty state | short fade and 6 px move |
+| Completion burst | review queue emptied, cut saved | once per confirmed operation, never on routine saves |
+| Live rule | Settings password | the server's `PASSWORD_MIN`, in words and icon |
+
+Route-level `loading.tsx` skeletons were tried and dropped: on fast responses they delayed content (see the RHE benchmark report).
 
 ## Screens
 

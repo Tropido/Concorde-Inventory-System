@@ -17,38 +17,66 @@ export default async function RacksPage({ params, searchParams }: { params: Prom
   const supabase = await createClient();
   const name = (x: { name_fr: string; name_ar: string | null } | null) => (x ? nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale) : "—");
 
-  const { data: rack } = await supabase.from("location").select("id, code, zone:parent_id(segment, name)").eq("code", rackCode).eq("kind", "rack").maybeSingle();
-  if (!rack) notFound();
-  const [{ data: levels }, { data: racks }, { data: reception }] = await Promise.all([
-    supabase.from("location").select("id, segment").eq("parent_id", rack.id),
-    supabase.from("location").select("code").eq("kind", "rack").order("code"),
-    supabase.from("location").select("id").eq("code", "LOC-RECEPTION").maybeSingle(),
-  ]);
-  const { data: slotRows } = await supabase
-    .from("location")
-    .select("id, code, segment, capacity, parent_id")
-    .in("parent_id", (levels ?? []).map((l) => l.id));
-  const slotIds = (slotRows ?? []).map((s) => s.id);
-  const [{ data: units }, { data: waitingUnits }, { data: activity }] = await Promise.all([
-    supabase
+  // Two independent chains run side by side: this rack's slots and contents, and the units waiting at
+  // reception with their suggested slots. Each round trip to the database is paid once, not in a row.
+  const rackChain = async () => {
+    const { data: rack } = await supabase.from("location").select("id, code, zone:parent_id(segment, name)").eq("code", rackCode).eq("kind", "rack").maybeSingle();
+    if (!rack) return null;
+    const { data: levels } = await supabase.from("location").select("id, segment").eq("parent_id", rack.id);
+    const { data: slotRows } = await supabase
+      .from("location")
+      .select("id, code, segment, capacity, parent_id")
+      .in("parent_id", (levels ?? []).map((l) => l.id));
+    const slotIds = (slotRows ?? []).map((s) => s.id);
+    const [{ data: units }, { data: activity }] = await Promise.all([
+      supabase
+        .from("unit")
+        .select("code, grade, location_id, item_type_id, item_type(name_fr, name_ar)")
+        .in("location_id", slotIds)
+        .not("status", "in", "(transformed,written_off)")
+        .order("code"),
+      supabase
+        .from("movement")
+        .select("id, kind, server_time, unit:unit_id(code), to:to_location_id(code), user:user_id(full_name)")
+        .or(`to_location_id.in.(${slotIds.join(",")}),from_location_id.in.(${slotIds.join(",")})`)
+        .order("server_time", { ascending: false })
+        .limit(5),
+    ]);
+    return { rack, levels, slotRows, units, activity };
+  };
+  // Units at reception that may go on a shelf, grouped by item and grade, each group with a suggested slot.
+  const waitingChain = async (): Promise<Waiting[]> => {
+    const { data: waitingUnits } = await supabase
       .from("unit")
-      .select("code, grade, location_id, item_type_id, item_type(name_fr, name_ar)")
-      .in("location_id", slotIds)
-      .not("status", "in", "(transformed,written_off)")
-      .order("code"),
-    supabase
-      .from("unit")
-      .select("id, code, grade, grade_provisional, status, item_type_id, item_type(name_fr, name_ar)")
-      .eq("location_id", reception?.id ?? "00000000-0000-0000-0000-000000000000")
+      .select("id, code, grade, grade_provisional, status, item_type_id, item_type(name_fr, name_ar), location:location_id!inner(code)")
+      .eq("location.code", "LOC-RECEPTION")
       .order("code")
-      .limit(300),
-    supabase
-      .from("movement")
-      .select("id, kind, server_time, unit:unit_id(code), to:to_location_id(code), user:user_id(full_name)")
-      .or(`to_location_id.in.(${slotIds.join(",")}),from_location_id.in.(${slotIds.join(",")})`)
-      .order("server_time", { ascending: false })
-      .limit(5),
+      .limit(300);
+    const groups = new Map<string, { units: NonNullable<typeof waitingUnits> }>();
+    (waitingUnits ?? [])
+      .filter((u) => verdict(u) === "ok")
+      .forEach((u) => {
+        const key = `${u.item_type_id}:${u.grade}`;
+        groups.set(key, { units: [...(groups.get(key)?.units ?? []), u] });
+      });
+    return Promise.all(
+      [...groups.entries()].map(async ([key, g]) => ({
+        key,
+        itemTypeId: g.units[0].item_type_id,
+        name: name(g.units[0].item_type),
+        grade: g.units[0].grade,
+        codes: g.units.map((u) => u.code),
+        suggested: await suggestSlot(supabase, g.units[0].id),
+      })),
+    );
+  };
+  const [rackData, { data: racks }, waiting] = await Promise.all([
+    rackChain(),
+    supabase.from("location").select("code").eq("kind", "rack").order("code"),
+    waitingChain(),
   ]);
+  if (!rackData) notFound();
+  const { rack, levels, slotRows, units, activity } = rackData;
 
   // ponytail: the drawing is the 3 levels × 4 slots rack of the design; other layouts need a second drawing.
   const levelOf = new Map((levels ?? []).map((l) => [l.id, Number(l.segment.slice(1))]));
@@ -73,25 +101,6 @@ export default async function RacksPage({ params, searchParams }: { params: Prom
       };
     })
     .sort((a, b) => b.level - a.level || a.slot - b.slot);
-
-  // Units at reception that may go on a shelf, grouped by item and grade.
-  const groups = new Map<string, { units: NonNullable<typeof waitingUnits> }>();
-  (waitingUnits ?? [])
-    .filter((u) => verdict(u) === "ok")
-    .forEach((u) => {
-      const key = `${u.item_type_id}:${u.grade}`;
-      groups.set(key, { units: [...(groups.get(key)?.units ?? []), u] });
-    });
-  const waiting: Waiting[] = await Promise.all(
-    [...groups.entries()].map(async ([key, g]) => ({
-      key,
-      itemTypeId: g.units[0].item_type_id,
-      name: name(g.units[0].item_type),
-      grade: g.units[0].grade,
-      codes: g.units.map((u) => u.code),
-      suggested: await suggestSlot(supabase, g.units[0].id),
-    })),
-  );
 
   const t = await getTranslations("rack");
   const k = await getTranslations("unit.kind");
