@@ -1,44 +1,36 @@
-# RHE Supabase — scope, security and release report
+# RHE Supabase — scope, security and release report (V1.2)
 
 ## Mode and scope (S0)
 
-The request asked for "a data-preserving migration to Supabase PostgreSQL". Discovery shows the application **already uses Supabase PostgreSQL** for data, Supabase Auth and Supabase Storage (`lib/supabase/server.ts`, `supabase/migrations/`, `supabase/config.toml`, the `NEXT_PUBLIC_SUPABASE_*` variables). There is no other source database to move. Following the skill (§1 modes: "OPTIMIZE for existing Supabase projects"; "detection alone never authorizes moving data"), the workstream ran in **OPTIMIZE** mode:
+- **Mode:** `OPTIMIZE` (existing Supabase PostgreSQL + Auth + Storage + RLS; no provider migration).
+- **Authoritative database:** Existing production Supabase project — **completely untouched** during this sprint (0 DDL executed, 0 `db:push`, 0 `db:seed`, 0 writes, 0 Storage uploads).
+- **Live schema compatibility:** All V1.2 Catalogue Server Actions (`createItemType`, `updateItemType`, `createCategory`, `updateCategory`, `importItemTypes`) exclusively target columns that already exist and already have `can_manage()` RLS + column grants in `20261114004637_core_schema.sql` and `20261209160000_cut_plans.sql`.
+- **Staged additive migration (NOT pushed):** `supabase/migrations/20261215120000_catalog_v2_and_cut_validation.sql` stages:
+  1. `item_type.description`, `item_type.archived`, `item_type.images` (JSONB) with `can_manage()` grants
+  2. Private `product-images` Storage bucket with `is_staff()` read and `can_manage()` write policies
+  3. Extended `label_print_job.template` constraint (`dual-50x25`, `dual-70x35`)
+  4. Server-side geometric damage intersection helpers (`private.point_rect_dist_sq`, `private.point_segment_dist_sq`, `private.rect_touches_damage`) closing the Roadmap Phase 6 security requirement.
 
-- source = target = the existing Supabase project; it stays authoritative;
-- no DDL, no RLS, grant or function change, no data writes, no `supabase link`, `db push`, `db reset` or restore;
-- auth, storage and Vercel hosting kept as they are.
-
-## Inventory (database side)
-
-- 5 migrations in `supabase/migrations` (core schema, rentable and slot suggestion, events and cuts, trigger defaults, cut plans). Per CLAUDE.md the `movement` table is append-only, unit state changes only through triggers, codes come from the database, and RLS applies per role (admin, manager, team_lead, worker, viewer).
-- Read paths: server components through `createClient()` (user JWT, RLS). Write paths: Server Actions → RPC or inserts under RLS. Service key: server-only (`createUser` and scripts).
-- Views read by pages: `item_stock`, `event_progress`, `inspection_queue`. RPC: `suggest_slot`, `cut_unit`, and others in `lib/actions.ts`.
+> **Important:** Do NOT run `npm run db:push` against the live production database until a separate **Staging Supabase project** is provisioned, backed up, and verified with `npm run db:push` + `npm run db:types`.
 
 ## Security and auth (S4)
 
-No policy, grant, role, key or auth setting changed. The query changes run in the same user-scoped client, so RLS still decides what each role sees. The joined reception count returned the same result for manager, worker and viewer (27 each, identical row ids). The new client code holds no keys. The password rule shown in Settings is the same constant the server action enforces; the value stays in the form and is not stored or logged.
+- Every new Server Action uses the user-scoped `createClient()` (`lib/supabase/server.ts`); no `service_role` key is used in any catalogue action.
+- `updateCategory` never updates `code_prefix`, preserving `CE-<PREFIX>-<6 digits>` code integrity.
+- `importItemTypes` caps batches at 500 rows, validates every field server-side (matching `lib/catalog-csv.ts`), and relies on Postgres RLS `can_manage()`.
+- Unit detail inspection photos use short-lived signed URLs (`photoUrls()`, 3600 s) from the private `inspections` bucket.
 
-## Performance (S6)
-
-Lab measurements only (benchmark-report.md in ../vercel): fewer sequential round trips on three pages (−20 to −27% ready time). Evening measurements showed 330–1000 ms per query from this PC, mostly network. Policy-level tuning (for example wrapping per-row auth function calls in policies with `(select …)`) would need a migration, which is outside OPTIMIZE. It is listed as ADR-7, to revisit with server-side EXPLAIN on a staging copy.
-
-## Gates
+## Gate matrix (S0–S9)
 
 | Gate | Status | Reason or evidence |
 | --- | --- | --- |
-| S0 scope and resources | PASS | OPTIMIZE; existing project; no target or other provider |
-| S1 recovery | N/A | no data change; nothing to restore |
-| S2 mapping and schema | N/A | no schema change; no source to map |
-| S3 ETL completeness | N/A | no ETL |
-| S4 identity and security | PASS | no auth or RLS change; role-scoped query parity checked read-only |
-| S5 behavioral parity | PARTIAL | read paths verified; write journeys BLOCKED (walkthrough writes append-only records) |
-| S6 performance and runtime | PASS (lab) | interleaved A/B; no hosted preview |
-| S7 synchronization and rollback | N/A | no cutover; code rollback only |
-| S8 release | BLOCKED | no independent reviewer; production not requested or authorized |
-| S9 retention and retirement | N/A | nothing retired |
-
-## Migration-only deliverables
-
-`backup-restore.md`, `schema-mapping.md`, `etl-runbook.md`, `reconciliation.md` and `cutover-rollback.md` are **not produced**, because there is no migration. Writing them would describe a data move that did not happen. If you later want a different database moved into this Supabase project, or this project copied to a new one, that is a separate MIGRATION-PLAN request: it needs the source named, a target identified, and backup and restore rehearsal before any write.
-
-**Current authoritative database:** the existing Supabase project (unchanged). **Approval still needed:** none for this scope. Production release follows the Vercel report.
+| S0 scope and resources | **PASS** | OPTIMIZE mode; existing Supabase project preserved; zero live writes |
+| S1 recovery | **BLOCKED (for future migration push)** | No live DB mutation performed; before pushing `20261215120000_*.sql` to production, take verified backup & rehearse restore on staging |
+| S2 mapping and schema | **PASS (staged SQL)** | Additive, non-destructive SQL migration reviewed; existing live schema untouched |
+| S3 ETL completeness | **N/A** | No provider database migration |
+| S4 identity and security | **PASS** | Existing RLS/grants preserved; new actions user-scoped under `can_manage()` |
+| S5 behavioral parity | **PARTIAL (read-only PASS; write E2E BLOCKED)** | 55/55 read-only browser checks passed; write E2E requires isolated staging DB |
+| S6 performance and runtime | **PASS (lab)** | `/catalog` executes 4 reads in 1 `Promise.all` round trip; no added waterfalls |
+| S7 synchronization and rollback | **N/A** | No database cutover; live DB unchanged |
+| S8 release | **BLOCKED** | Requires staging DB provisioning, staged migration rehearsal, independent review, and explicit release authorization |
+| S9 retention and retirement | **N/A** | No source database retirement |

@@ -4,7 +4,8 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { Link, useRouter } from "@/i18n/routing";
-import { Card, GRADE_CLS, GradeBadge, Photo, Progress, SlotCard, StatusPill, TimelineItem, btn, cn, type MoveKind } from "@/components/ui";
+import { Card, GRADE_CLS, GradeBadge, Progress, SlotCard, StatusPill, TimelineItem, btn, cn, type MoveKind } from "@/components/ui";
+import { ProductVisual } from "@/components/product-visual";
 import { putAwayMany } from "@/lib/actions";
 import { shortLoc } from "@/lib/format";
 import type { Grade } from "@/lib/data";
@@ -148,7 +149,11 @@ export function RackView({
               {selected.qty ? (
                 <>
                   <div className="flex gap-3">
-                    <Photo className="size-14 shrink-0 rounded-control" />
+                    <ProductVisual
+                      categoryPrefix={selected.units[0]?.code.match(/^CE-([A-Z]{3})-/)?.[1]}
+                      name={selected.name}
+                      className="size-14 shrink-0 rounded-control border border-border"
+                    />
                     <div className="min-w-0">
                       <div className="font-semibold" dir="auto">{selected.name}</div>
                       <div className="text-muted">{t("qty", { qty: selected.qty, cap: selected.cap })}</div>
@@ -214,8 +219,12 @@ export function RackView({
                 onDragStart={(ev) => ev.dataTransfer.setData("text/plain", w.key)}
                 className="flex cursor-grab gap-3 rounded-card border border-border bg-surface p-3 active:cursor-grabbing"
               >
-                {/* The grey photo placeholder gives way on the narrowest phones so the put-away button keeps its width. */}
-                <Photo className="size-16 shrink-0 rounded-control max-[380px]:hidden" />
+                {/* The product thumbnail gives way on the narrowest phones so the put-away button keeps its width. */}
+                <ProductVisual
+                  categoryPrefix={w.codes[0]?.match(/^CE-([A-Z]{3})-/)?.[1]}
+                  name={w.name}
+                  className="size-16 shrink-0 rounded-control border border-border max-[380px]:hidden"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold" dir="auto">{w.name}</div>
                   <div className="code text-muted">{w.codes[0]}{w.codes.length > 1 && ` +${w.codes.length - 1}`}</div>

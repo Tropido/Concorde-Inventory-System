@@ -1,30 +1,27 @@
-# Test manifest (commands actually run, final state of the branch)
+# Test manifest (commands actually run, V1.2 state)
 
 | # | Command | Environment | Result |
 | --- | --- | --- | --- |
-| 1 | `npm run typecheck` | Node 26.15 | pass |
-| 2 | `npm test` | Node 26.15 | **44/44 pass** (37 at baseline; +6 `lib/motion.test.ts`, +1 warp byte parity) |
-| 3 | `npm run build` | Next 15.5.29 | pass; route list and render modes identical to baseline |
-| 4 | `node scripts/bench-compute.mjs` | Node | see benchmark-report.md §1 |
-| 5 | `node scripts/bench-straighten.mjs` | Edge 158, CPU ×1 and ×4 | see benchmark-report.md §1 |
-| 6 | `node scripts/ui-probe.mjs` (baseline :3124 vs branch :3123, 3 rounds × 5) | Edge, manager, fr/ar, 1440/1024/390/320 | see benchmark-report.md §2; 0 overflow; no console errors |
-| 7 | `REDUCED=1 node scripts/ui-probe.mjs` | Edge, prefers-reduced-motion | no console or page errors |
-| 8 | `node --env-file=.env.local scripts/ui-interactions.mjs` | Edge; manager, admin, worker (phone, fr and ar), reduced motion | **36/36 pass**, two consecutive runs |
-| 9 | Read-only query check (reception count, joined vs two-step) | supabase-js as manager, worker, viewer | 27/27/27, identical row ids |
-| 10 | `npm audit --omit=dev` | — | 1 high, 1 moderate, both pre-existing (PostCSS through `next`) |
+| 1 | `npm run typecheck` | Node 26.15, TS 5.7.2 | **PASS** (0 errors) |
+| 2 | `npm test` | Node 26.15 | **PASS — 54/54** (+10 new tests: Code 128, CSV parser/export, product visuals, AZERTY HID) |
+| 3 | `cargo check --manifest-path rust/Cargo.toml --all-targets` | Rust 1.100.1 (`x86_64-pc-windows-gnu`) | **PASS** (0 errors, 0 warnings) |
+| 4 | `cargo test --manifest-path rust/Cargo.toml` | Rust 1.100.1 | **PASS — 7/7** (`barcode-core` 3, `cutting-engine` 2, `inventory-core` 2) |
+| 5 | `cargo build --manifest-path rust/Cargo.toml -p concorde-wasm --target wasm32-unknown-unknown --release` | Rust 1.100.1 (`wasm32-unknown-unknown`) | **PASS** (42.7 kB release `.wasm`) |
+| 6 | `node scripts/bench-compute.mjs` | Node 26.15 | **PASS** (see benchmark-report.md §2) |
+| 7 | `node scripts/bench-hybrid.mjs` | Node 26.15 + `concorde_wasm.wasm` | **PASS** (100% TS↔Wasm parity verified; see benchmark-report.md §1) |
+| 8 | `npm run build` | Next.js 15.5.29 | **PASS** (42/42 routes, shared First Load JS 103 kB) |
+| 9 | `node --env-file=.env.local scripts/ui-interactions.mjs http://localhost:3123` | Edge 158, 3 roles, FR & AR, reduced motion | **PASS — 36/36** (0 regressions) |
+| 10 | `node --env-file=.env.local scripts/verify-v12.mjs http://localhost:3123` | Edge 158, manager & admin, 320/390/1440 px, FR & AR | **PASS — 19/19** (0 page errors, 0 overflow) |
+| 11 | `npm audit --json` | npm 11.21.3 | 1 high, 1 moderate (both pre-existing via Next.js; 0 new dependencies added) |
 
-## Not run (and why)
+## Not run / blocked (and why)
 
 | Check | Reason | Status |
 | --- | --- | --- |
-| `scripts/walkthrough.mjs` (full event, 5 roles) | run on 12/12/2026 with your approval against the live project | **ALL STEPS PASSED** (event EVT-2026-009); guide screenshots and PDFs regenerated |
-| Review queue decision → row exit, empty state, burst (M13, M24, M26) in place | a decision is a real write; the pieces were tested on the design-system specimens instead | BLOCKED in situ |
-| Cut saved → burst | real write (cut_unit) | BLOCKED in situ |
-| Vercel preview | pushed with your approval; Vercel built `ce1bed7` | preview built; protected, not checked by the agent |
-| Physical iPhone / Android | no device in this session | not run |
-| Screen reader (NVDA/VoiceOver), 200% zoom, text-spacing override | manual checks, not done in this session | not run |
-| Rust/Wasm candidate | built 12/12/2026 with your approval; `node scripts/bench-straighten.mjs` | 0 bytes differ; 24–27% slower → rejected |
-
-There was no lint script to run.
-
-Note: after the interaction runs, a self-review found that the review queue moved focus into the queue on page load. It now does so only after the list changes (`components/review-queue.tsx`). Typecheck, the 44 unit tests and the build were rerun after that fix; the interaction suite does not cover the review queue (its paths write).
+| `cargo fmt --check` and `cargo clippy` locally | Minimal rustup profile on this PC does not include `rustfmt`/`clippy` components (wired in `.github/workflows/ci.yml` for GitHub Actions) | **BLOCKED locally** (automated in CI) |
+| `npm run db:push` / staged migration execution | Live DB is shared production; no isolated staging Supabase project exists yet | **BLOCKED (awaiting staging DB)** |
+| End-to-end write tests (`createItemType`, `updateItemType`, `createCategory`, `importItemTypes`, `scripts/walkthrough.mjs`) | Would write real records to live production Supabase DB | **BLOCKED (awaiting staging DB / explicit approval)** |
+| Physical hardware scan tests (YHD-1100LB 1D laser, real Android Chrome, real iPhone Safari on dual labels) | Physical devices not attached to this session | **BLOCKED (manual physical device matrix)** |
+| Vercel Preview deployment & hosted latency measurement | Remote push and preview deploy require explicit authorization and isolated preview env vars | **BLOCKED (awaiting push authorization)** |
+| Independent second-agent / human code review | Single-agent sequential execution (disclosed per RHE §9) | **OPEN** |
+| Manual screen reader (VoiceOver/NVDA) & 200% zoom pass | Manual assistive-tech testing not available in headless Playwright | **OPEN** |

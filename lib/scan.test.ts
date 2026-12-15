@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractCode, verdict } from "./scan.ts";
+import { detectScanFormat, extractCode, remapAzertyHid, verdict } from "./scan.ts";
 
 test("put-away verdict matches the database rule", () => {
   const u = { status: "available", grade: "C" as const, grade_provisional: false };
@@ -22,4 +22,14 @@ test("anything else is not a code", () => {
   assert.equal(extractCode(""), null);
   assert.equal(extractCode("CE-CHR-41"), null);
   assert.equal(extractCode("hello"), null);
+});
+
+test("compensates for French AZERTY keyboard layout receiving US-HID scanner keystrokes", () => {
+  assert.equal(remapAzertyHid("CE)CHR)ààà'&é"), "CE-CHR-000412");
+  assert.equal(extractCode("CE)CHR)ààà'&é"), "CE-CHR-000412");
+  assert.equal(extractCode("LOC)Q)Rà\")L é)S'".replace(" ", "")), "LOC-A-R03-L2-S4");
+  assert.equal(detectScanFormat("https://stock.example/i/CE-CHR-000412"), "qr-url");
+  assert.equal(detectScanFormat("CE-CHR-000412"), "code128-unit");
+  assert.equal(detectScanFormat("LOC-A-R03-L2-S4"), "code128-location");
+  assert.equal(detectScanFormat("not-a-code"), "unknown");
 });
