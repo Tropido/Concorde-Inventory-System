@@ -1,16 +1,14 @@
-# Parity report
+# Parity report (V1.2)
 
 | Area | How it was checked | Result |
 | --- | --- | --- |
-| Photo straightening output | byte comparison, `warp` vs `warpReference`, 3 quads (unit test) | identical |
-| Worker home counts | joined vs two-step query, 3 roles, live read-only | identical (27) |
-| Racks page | same queries, run in two chains; page renders with no errors at 4 widths, fr/ar | same content; `notFound()` path unchanged |
-| Unit page | same queries, one round trip fewer; renders, no errors | same content |
-| KPI values | `KpiTile` now takes numbers and formats them with the same `num()` (fr-FR, 0 decimals) | same text at rest; animates only when the value changes after a refresh |
-| Password rule | server check unchanged (`password.length < PASSWORD_MIN` → `weakPassword`, value 10); client shows the same rule | same policy, now visible as you type |
-| Translations | keys added only: `common.stepDone`, `settings.passwordRule/passwordOk`, `review.decided/allDone`, `ds.m.*` (fr and ar) | no key removed or renamed |
-| Routes, URLs, actions, RLS | untouched | — |
-| Visual | before/after screenshots of 20 route × width combinations, `docs/rhe/screens` | intended changes only (design report); same layout, fonts and brand |
-| Business writes | not exercised (blocked, see test-manifest.md) | **unverified end to end** |
-
-Known differences, all intended: darker `faint` text and form outlines (contrast fixes), slightly different line heights for small text (now proportional), KPI labels wrap instead of truncating, phone-size inputs use 16 px text, motion as listed in the design report.
+| Availability TS vs Rust/Wasm | 1,000 item types × 5,000 bookings (including negative shortages & per-type buffer days) in `scripts/bench-hybrid.mjs` | **100% identical** (`assert.deepEqual`; caught and fixed a `.max(0)` clamp mismatch during verification) |
+| Offcut matching TS vs Rust/Wasm | 10,000 material pieces (with rotation & thickness filtering) in `scripts/bench-hybrid.mjs` | **100% identical** (`assert.deepEqual`) |
+| Code 128B TS vs Rust | ISO/IEC 15417 mod-103 checksum, symbol count & module width (`lib/barcode.test.ts` + `barcode-core` tests) | **100% identical** |
+| AZERTY HID normalization TS vs Rust | `CE)CHR)ààà'&é` → `CE-CHR-000412` (`lib/scan.test.ts` + `barcode-core` + Settings test bench in Playwright) | **100% identical** |
+| Catalogue CSV import/export | Comma & semicolon (FR Excel), BOM, quotes, comma decimals, validation rules (`lib/catalog-csv.test.ts`) | **PASS** (4/4 test suites) |
+| Photo straightening output | Byte comparison, `warp` vs `warpReference`, 3 quads (`lib/homography.test.ts`) | **100% identical** |
+| Existing motion, typography & a11y | `scripts/ui-interactions.mjs` (3 roles, FR & AR, reduced motion) | **36/36 PASS** (zero known regressions) |
+| New V1.2 UI routes & modals | `scripts/verify-v12.mjs` (Catalogue Grid/Table/Search/Modals, Labels QR+Code128, Unit Detail, Settings Scanner Diagnostics, 320–1440 px FR & AR RTL) | **19/19 PASS** (0 page errors, 0 overflow) |
+| Routes, URLs, Auth, RLS, existing Server Actions | `next build` route table + untouched existing actions & live DB policies | **Preserved** (zero breaking changes; `createItemType`, `updateItemType`, `createCategory`, `updateCategory`, `importItemTypes` added using existing `can_manage()` RLS) |
+| Write-path E2E tests on live DB | Not executed against production DB to protect append-only records | **BLOCKED (awaiting isolated staging DB)** |

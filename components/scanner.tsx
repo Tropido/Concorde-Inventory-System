@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useReducer, useRef, useState, useTransition } from "react";
-import { AlertTriangle, Bug, Camera, CameraOff, Check, Flashlight, Keyboard, LoaderCircle, Lock, MapPin, RefreshCw, ShieldAlert, SwitchCamera } from "lucide-react";
+import { AlertTriangle, Bug, Camera, CameraOff, Check, Flashlight, Keyboard, LoaderCircle, Lock, MapPin, RefreshCw, ScanBarcode, ShieldAlert, SwitchCamera } from "lucide-react";
 import { useRouter } from "@/i18n/routing";
 import { btn, cn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
@@ -12,6 +12,7 @@ import { loadDecoder, type Decoder } from "@/lib/decoder";
 import { feedback, unlockAudio } from "@/lib/feedback";
 import { shortLoc } from "@/lib/format";
 import { extractCode, isLocationCode } from "@/lib/scan";
+import { DEFAULT_SCANNER_PREFS, loadScannerPrefs } from "@/lib/scanner-prefs";
 
 export { feedback };
 
@@ -78,16 +79,20 @@ export function Scanner({
   const moveId = useRef<string | null>(null);
   const [last, setLast] = useState<string | null>(null);
   const seen = useRef({ code: "", at: 0 });
+  const prefsRef = useRef(DEFAULT_SCANNER_PREFS);
+  const [hidCount, setHidCount] = useState(0);
 
   /** Sound and vibration where the phone allows them, plus a full-screen flash that always shows. */
   const signal = (ok: boolean) => {
-    feedback(ok);
+    feedback(ok, { sound: prefsRef.current.sound, vibrate: prefsRef.current.vibrate });
     setFlash((f) => ({ ok, n: (f?.n ?? 0) + 1 }));
   };
 
-  const handle = (raw: string, typed = false) => {
-    // A typed slot may skip its "LOC-" prefix; camera and gun always carry the full label text.
-    const code = extractCode(raw) ?? (typed ? extractCode(`LOC-${raw.trim()}`) : null);
+  const handle = (raw: string, source: "camera" | "hid" | "typed" = "camera") => {
+    // Only HID barcode gun bursts undergo AZERTY→QWERTY remapping; camera & typed inputs are already clean.
+    const layout = source === "hid" ? prefsRef.current.layout : "qwerty";
+    const typed = source === "typed";
+    const code = extractCode(raw, layout) ?? (typed ? extractCode(`LOC-${raw.trim()}`, "qwerty") : null);
     if (!code) return;
     const now = Date.now();
     if (!typed && isRepeat(seen.current, code, now)) return;
@@ -289,7 +294,7 @@ export function Scanner({
         if (!alive) return;
         decoder.current = d;
         setDecoderState(d.kind);
-        noteRef.current({ decoder: d.kind });
+        noteRef.current({ decoder: `${d.kind} (${d.formats.join(", ")})` });
       },
       (err) => {
         if (!alive) return;
@@ -323,7 +328,7 @@ export function Scanner({
           if (debugRef.current && ++reads % 5 === 0) noteRef.current({ decode: `${reads} reads · ${Math.round(performance.now() - t0)} ms · ${c.size}px→${c.out}px` });
           if (raw && !stopped) {
             noteRef.current({ last: raw });
-            handleRef.current(raw);
+            handleRef.current(raw, "camera");
           }
         } catch {
           // A frame that cannot be read is skipped.
@@ -338,13 +343,19 @@ export function Scanner({
     };
   }, [cam, decoderState]);
 
-  // Gun: keystrokes less than 80 ms apart, ending with Enter. Works the same on a paired iPhone.
+  // Gun / HID barcode reader (e.g. YHD-1100LB): fast keystroke burst ending with Enter.
   useEffect(() => {
-    const feed = gunBuffer();
+    const prefs = loadScannerPrefs();
+    prefsRef.current = prefs;
+    const feed = gunBuffer(prefs.gunGapMs, 6);
     const onKey = (ev: KeyboardEvent) => {
       if (ev.target instanceof HTMLInputElement) return; // the typed field submits on its own
       const code = feed(ev.key, performance.now());
-      if (code) handleRef.current(code);
+      if (code) {
+        setHidCount((n) => n + 1);
+        noteRef.current({ hid: code });
+        handleRef.current(code, "hid");
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -383,6 +394,13 @@ export function Scanner({
   return (
     <div className="flex min-h-full flex-1 flex-col bg-[#0e1512] text-white">
       <MobileHeader title={forward?.title ?? mode?.title ?? (target ? t("titleSlot") : t("title"))} dark back={forward?.back ?? mode?.back ?? (target ? `/w/scan/ok?code=${target.code}` : "/w")} />
+
+      {hidCount > 0 && (
+        <div className="mx-4 mb-2 flex items-center justify-center gap-1.5 rounded-full bg-grade-a/20 px-3 py-1 text-[12px] font-semibold text-grade-a-bg">
+          <ScanBarcode className="size-3.5" aria-hidden />
+          <span>{t("hidDetected", { n: hidCount })}</span>
+        </div>
+      )}
 
       {target && (
         <div className="mx-4 mb-3 rounded-mcard bg-white/10 p-3.5">
@@ -475,7 +493,7 @@ export function Scanner({
           className="mt-3 flex gap-2 px-4"
           onSubmit={(ev) => {
             ev.preventDefault();
-            handle(text, true);
+            handle(text, "typed");
           }}
         >
           <input

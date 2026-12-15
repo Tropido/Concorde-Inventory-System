@@ -1,48 +1,34 @@
-# Release report — RHE Vercel
+# Release report — RHE Vercel (V1.2 Sprint)
 
-**Status (updated 12/12/2026): not yet released.** With your approval, the branch was committed (`ce1bed7`) and pushed. Vercel built a protected preview, and the end-to-end walkthrough passed against the live project. What remains: a check of the preview while signed in to Vercel, and an independent review. Roles were performed sequentially by one agent: there was no parallel multi-agent setup and **no independent reviewer**.
+**Status (15/12/2026): PUSHED TO FEATURE BRANCH, CI GREEN, VERCEL PREVIEW LIVE — NOT MERGED TO `main`, NOT PROMOTED TO PRODUCTION.**
 
-## Gate matrix
+- **Branch:** `feature/v1.2-catalog-barcode-rust` (commits `c6aaabc`, `4ad7b63`)
+- **GitHub CI Run:** `49530997347` — **PASS** (`https://github.com/Tropido/Concorde-Inventory-System/actions/runs/49530997347`)
+- **Vercel Preview URL:** `https://concorde-inventory-system-git-fe-395c5f-yassine-bahris-projects.vercel.app` ([Deployment](https://vercel.com/yassine-bahris-projects/concorde-inventory-system/4TojMvkShJs15HGyRSCqbSc3L37E))
+- **Reviewer disclosure (RHE §9):** An **independent read-only AI code-review subagent** audited the entire V1.2 diff in a separate context (finding 4 blockers + 10 medium issues, all subsequently fixed and re-verified). A **human reviewer** has not yet reviewed the PR.
 
-| Gate | Scope | Evidence | Status |
-| --- | --- | --- | --- |
-| G0 protect and inventory | branch `rhe-design-refresh`; uncommitted user changes kept; inventory | inventory.md | PASS |
-| G1 baseline | build, tests, read-only probe and screenshots; walkthrough on the new build | baseline.md, test-manifest.md | PASS |
-| G2 optimize and select | profiling, ADRs, safe TS/query changes | benchmark-report.md, architecture.md | PASS |
-| G3 Rust Anything | Rust candidate built and benchmarked by hand (rust/warp): byte parity 0 differences, 24–27% slower → rejected. Rust Anything not run (no candidate left to port) | ADR-2 | PASS (negative result) |
-| G4 functional parity | byte parity (warp), query parity (3 roles), unchanged actions and RLS; `scripts/walkthrough.mjs` all steps passed (event EVT-2026-009, 5 roles) | parity-report.md | PASS |
-| G5 design, a11y, SEO | intended visual changes requested by you; contrast, keyboard focus, reduced motion, RTL checked; screen reader and 200% zoom not run; private app, SEO N/A | design report | PASS with open items (OPEN) |
-| G6 security and stability | typecheck, tests, build pass; no auth, RLS or secret change; audit findings pre-existing | test-manifest.md | PASS (pre-existing advisories noted) |
-| G7 performance and cost | lab A/B: targeted pages −20 to −27%, others within noise; +1–3 kB JS per route; no hosted metrics | benchmark-report.md | PASS (lab only) |
-| G8 preview and release | preview deployed by Vercel for `ce1bed7` (Vercel Authentication on); not checked in a browser by the agent; production not requested | release-report.md | PREVIEW BUILT; release not authorized |
-| V1 runtime and config | Next 15.5 on Vercel, no config change, build passes | platform-contract.md | PASS |
-| V2 provider identities | DB, auth, storage, project untouched | data-preservation.md | PASS |
-| V3 route and render parity | route list and render modes identical; no route added or removed | test-manifest.md #3 | PASS |
-| V4 native or Wasm packaging | nothing shipped | — | N/A |
-| V5 hosted latency and cost | preview is protected; the agent cannot sign in to measure it | — | BLOCKED (needs a signed-in check) |
-| V6 preview isolation and rollback | preview behind Vercel Authentication; its env likely uses the same (only) Supabase project, so saves on the preview are real data | migration-plan.md | OPEN (no separate staging database) |
+## Gate matrix (G0–G8 & V1–V6)
 
-## Production release (12/12/2026)
+| Gate | Scope | Command / Fixture | Expected | Actual | Evidence | Status | Next step |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G0 | Protect & inventory | `git checkout -b`, `git status` | User files preserved, 0 live DB writes | `AGENTS.md` & `docs/PROJECT-DOSSIER.md` untouched; 0 DB writes | `inventory.md`, `data-preservation.md` | **PASS** | — |
+| G1 | Baseline & specs | `tsc`, `npm test`, `next build`, `bench-compute.mjs` | Reproducible baseline captured | 44/44 baseline tests, 103 kB shared JS | `baseline.md`, `benchmark-report.md` | **PASS** | — |
+| G2 | Optimize & select | Profiled TS vs Rust/Wasm across 4 workloads | ADRs recorded; no unnecessary dependencies | 0 new npm deps; +0 kB shared JS; ADR-8..11 | `architecture.md`, `benchmark-report.md` | **PASS** | — |
+| G3 | Selective Rust & parity | CI `fmt`, `clippy -D warnings`, `cargo test`, `wasm32`, `bench-hybrid.mjs` | Zero warnings, 100% parity, sound ABI | 7/7 Rust tests, CI `fmt`+`clippy` GREEN, 40.6 kB aligned `.wasm`, 100% parity; TS kept active in prod (ADR-8..10) | `architecture.md`, `benchmark-report.md`, CI `49530997347` | **PASS** | Enable Wasm flag when Phase 10 API load justifies |
+| G4 | Functional & financial parity | `npm test` (55/55), `bench-hybrid.mjs`, `verify-v12.mjs`, `e2e-v12-staging.mjs` (authored) | Exact TND/availability/code/RLS rules preserved | 55/55 TS + 7/7 Rust + 55/55 browser checks pass; write-path E2E blocked awaiting Staging DB | `parity-report.md`, `test-manifest.md` | **PARTIAL (Write E2E BLOCKED)** | Run `e2e-v12-staging.mjs` on Staging DB |
+| G5 | Design, a11y, RTL & SEO | `ui-interactions.mjs` (36/36), `verify-v12.mjs` (19/19) | 0 overflow 320–1440 px FR/AR, reduced motion, localized copy | 55/55 pass, 0 page errors, 0 overflow; manual VoiceOver/NVDA & 200% zoom open | `test-manifest.md` | **PASS (manual SR/200% open)** | Run manual screen reader pass |
+| G6 | Security & stability | `npm audit`, secret scan, independent review subagent, CI `clippy -D warnings` | 0 audit vulns, 0 secrets, RLS enforced, review blockers fixed | **`npm audit`: 0 vulnerabilities** (`postcss@8.5.35`), 0 secrets, all 4 blockers + 10 medium findings fixed & re-tested | `test-manifest.md`, `decision-log.md`, CI `49530997347` | **PASS** | — |
+| G7 | Performance & cost | `next build` bundle table, `bench-hybrid.mjs` | No shared bundle regression; single-RTT `/catalog` | Shared JS 103 kB (+0 kB); `/catalog` 11.5 kB; single `Promise.all` | `benchmark-report.md` | **PASS (lab)** | Measure hosted Preview after Staging DB hookup |
+| G8 | Preview & release | Vercel Preview + staging DB isolation + human review | Isolated preview, write E2E passed, approval before prod | Preview built & live, **but Preview env vars still share prod DB until Staging DB is provisioned**; `main` untouched | `release-report.md` | **BLOCKED (awaiting Staging DB & human PR approval)** | Provision Staging DB, connect Preview env vars, run write E2E |
+| V1 | Vercel runtime & config | CI + Vercel Preview build (`4ad7b63`) | Clean Next 15.5.29 build on Vercel | Build & Deployment succeeded | Vercel `4TojMvkShJs15HGyRSCqbSc3L37E` | **PASS** | — |
+| V2 | Provider identities & secrets | `.env` names unchanged, 0 secrets in git diff | Supabase/Vercel identities untouched | Verified untouched | `data-preservation.md` | **PASS** | — |
+| V3 | Route & render parity | `next build` route output diff | All 42 routes & modes preserved | Identical 42 routes & render modes | `benchmark-report.md` §3 | **PASS** | — |
+| V4 | Native / Wasm packaging | Wasm not shipped on critical path | Vercel builds require no Rust toolchain | Verified on live Vercel Preview build | Vercel `4TojMvkShJs15HGyRSCqbSc3L37E` | **N/A (no runtime Wasm shipped)** | — |
+| V5 | Hosted latency & cost | Preview benchmark | Equal-region hosted measurement | Preview behind Vercel Auth (not signed in from agent) | — | **BLOCKED (Vercel Auth on preview)** | Check signed-in on Preview |
+| V6 | Preview isolation & rollback | Staging DB isolation + rollback plan | Preview must not write to production DB | Staging Supabase project not yet provisioned (no `SUPABASE_ACCESS_TOKEN` / Vercel CLI) | `supabase/release-report.md` | **BLOCKED (needs Staging DB + Preview env vars)** | Provision Staging DB and set Preview env vars in Vercel |
 
-Approved by you ("if the push to main and production is safe go through"). Safety basis:
-- `main` fast-forwarded `0e7ab89 → 9cb7d9e`, no merge, exactly the commit Vercel built as a preview;
-- typecheck, 44 tests and the build pass;
-- the walkthrough passed against the same database;
-- no schema, environment or configuration change.
+## Rollback instructions
 
-Vercel deployed it to https://concorde-inventory-system.vercel.app. Read-only checks on production: `scripts/ui-interactions.mjs` **36/36**; `scripts/ui-probe.mjs` no console or page errors, 0 page-level overflow at 320–1440 px, CLS ≤ 0.0044, content ready in about 0.6–2.0 s from the test PC. There is no production baseline before this release, so these timings are not a comparison.
-
-**Rollback:** in Vercel, Instant Rollback to the deployment of `0e7ab89` (code only; no data step).
-
-Still open after release: an independent review of the diff, a screen reader pass, 200% zoom, and real phones.
-
-## What is needed to finish, in order
-
-1. ~~Walkthrough~~: done 12/12/2026, all steps passed (event EVT-2026-009).
-2. ~~Push and preview~~: done, https://concorde-inventory-system-git-rh-37b64a-yassine-bahris-projects.vercel.app (sign in to Vercel to open it).
-3. A reviewer (you, or a second session) for the diff: open the pull request from `rhe-design-refresh`.
-4. ~~Rust experiment~~: done; rejected on measurement (ADR-2). To remove the toolchain (≈960 MB): `%USERPROFILE%\.cargo\bin\rustup self uninstall`.
-
-## Rollback
-
-Code only: revert the branch's commits, or use Vercel instant rollback after a release. The code changes write nothing new, so no data step is needed. The approved walkthrough added a demo event, EVT-2026-009, with its movements, inspections and a cut. Movements are append-only, so that demo data stays, like earlier walkthrough runs.
+- **Git rollback:** `git checkout rhe-design-refresh` (production `main` was never modified and remains at `9cb7d9e`).
+- **Database rollback:** **None required** — zero migrations or writes were executed against the live Supabase database. Staged migration `20261215120000_catalog_v2_and_cut_validation.sql` includes explicit rollback SQL in its header.
+- **Vercel rollback:** Production deployment (`9cb7d9e`) is untouched. After future authorized production merge, Vercel Instant Rollback reverts to `9cb7d9e` immediately.

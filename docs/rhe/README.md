@@ -1,32 +1,21 @@
 # RHE and design refresh — evidence index
 
-Branch `rhe-design-refresh`, from `0e7ab89` (Part 4). Work done on 11/12/2026 on the local PC, against the live Supabase project in **read-only** use (sign-in, page loads, SELECT queries). Nothing was deployed, pushed, migrated or written to the database.
+## Active sprint — V1.2 Catalogue, Dual-Format Barcodes & Rust Hybrid Foundation (15/12/2026)
 
-Three workstreams, in this order:
+Branch `feature/v1.2-catalog-barcode-rust`, branched from `29aeda6` (`rhe-design-refresh`), pushed to `origin/feature/v1.2-catalog-barcode-rust`. User's pre-existing untracked files (`AGENTS.md`, `docs/PROJECT-DOSSIER.md`) were left untouched in the working tree; user's `"next": "^15.5.29"` change in `package.json` was preserved alongside the PostCSS security override.
 
-1. **RHE Vercel (OPTIMIZE)** — measured performance work and the Rust decision. [vercel/](vercel/)
-2. **RHE Supabase (OPTIMIZE, not a migration)** — the app already runs on Supabase PostgreSQL; no data moved, no schema change. [supabase/](supabase/)
-3. **Design refresh (motion-typography-dashboard v2.0, Refine mode)** — tokens, typography, motion, accessibility. [design/implementation-report.md](design/implementation-report.md)
+- **GitHub CI (Run `49530997347` on `4ad7b63`):** **PASS** (TypeScript, 55/55 unit tests, `next build`, Rust `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `wasm32` release build).
+- **Vercel Preview:** **DEPLOYED** (`https://concorde-inventory-system-git-fe-395c5f-yassine-bahris-projects.vercel.app` · [Deployment](https://vercel.com/yassine-bahris-projects/concorde-inventory-system/4TojMvkShJs15HGyRSCqbSc3L37E)). *Note: Preview env vars have not yet been switched to a separate Staging Supabase project (blocked on Supabase/Vercel account credentials); treat Preview as read-only until Staging is connected.*
+- **Production:** **UNTOUCHED** (`main` not merged, live Supabase DB not migrated or written, Vercel Production not promoted).
 
-## Outcome in one table
+### Outcome in one table
 
 | Area | Result | Evidence |
 | --- | --- | --- |
-| Rust | No Rust shipped. Photo warp optimised in TypeScript (warp −40%, whole straighten action −28% with 4× CPU throttling in Edge). A Rust/Wasm warp was built and measured: identical output but 24–27% slower, so rejected | [vercel/benchmark-report.md](vercel/benchmark-report.md), ADR-2 |
-| Server | 3 pages make fewer sequential database round trips: racks −20%, unit page −27%, worker home −23% (lab, median of 15 loads) | [vercel/benchmark-report.md](vercel/benchmark-report.md) |
-| Database | Unchanged: no migration, no DDL, no RLS/grant change, no writes | [supabase/release-report.md](supabase/release-report.md) |
-| Design | 1 token source, 46 techniques triaged (24 applied fully or in part, 1 tried and reverted, 21 not applicable or already met), 36/36 browser interaction checks pass, 0 page-level overflow at 320–1440 px (was 6 pages) | [design/implementation-report.md](design/implementation-report.md) |
-| Release | **In production since 12/12/2026** (`main` = `9cb7d9e`); walkthrough passed; read-only checks on production 36/36; rollback = Vercel Instant Rollback to `0e7ab89`; independent review still open | [vercel/release-report.md](vercel/release-report.md) |
-
-## Reproduce
-
-```sh
-npm run typecheck && npm test && npm run build
-node scripts/bench-compute.mjs                      # compute candidates in Node
-node scripts/bench-straighten.mjs                   # photo straightening in Edge, ×1 and ×4 CPU
-npx next start -p 3123                              # then, in a second terminal:
-node scripts/ui-probe.mjs <outDir> http://localhost:3123             # timings, overflow, screenshots (read-only)
-node --env-file=.env.local scripts/ui-interactions.mjs               # 36 interaction checks (read-only)
-```
-
-Screenshots: `docs/rhe/screens/before` (commit `0e7ab89`) and `docs/rhe/screens/after` (this branch), git-ignored.
+| Security Advisories | `npm audit`: **0 vulnerabilities** (resolved 1 high + 1 moderate PostCSS advisories via `overrides.postcss: "^8.5.35"` on Next 15.5.29, zero breaking changes) | `package.json`, `package-lock.json`, [vercel/test-manifest.md](vercel/test-manifest.md) |
+| Catalogue V2 & Visual Library | Full CRUD (`createItemType`, `updateItemType`, `createCategory`, `updateCategory`, `importItemTypes`), CSV import preview + formula-safe export, Grid/Table views, KPI strip, 22-variant studio-neutral product visual library across Catalogue, Rack View, Unit Detail, UnitCard; signed inspection photos wired on Unit Detail | `components/catalog-manager.tsx`, `components/product-visual.tsx`, `lib/catalog-csv.ts`, `lib/actions.ts` |
+| Dual-Format Labels & Hardware Scanner | ISO/IEC 15417 Code 128B SVG encoder, dual printable labels (`70×35` & `50×25` QR+Code128 + `50×25` QR), universal camera decoder (`qr_code`, `code_128`, `code_39`), HID-scoped French AZERTY compensation, independent sound/vibration toggles, Settings Scanner Diagnostics & printable test strip + [HARDWARE-TESTING-V12.md](../HARDWARE-TESTING-V12.md) | `lib/barcode.ts`, `lib/scan.ts`, `lib/decoder.ts`, `components/label-preview.tsx`, `components/scanner-settings.tsx` |
+| Rust Hybrid Architecture | Cargo workspace (`rust/Cargo.toml`: `barcode-core`, `inventory-core`, `cutting-engine`, `concorde-wasm` 40.6 kB `wasm32` with 4-byte aligned `alloc_u32`/`free_u32`), 0 warnings, 7/7 Rust tests, CI `fmt` + `clippy -D warnings` PASS, 100% TS↔Wasm parity verified; TS kept active in prod per ADR-8..10 | [vercel/benchmark-report.md](vercel/benchmark-report.md), [vercel/architecture.md](vercel/architecture.md) |
+| Independent Review | Separate read-only AI code & security review subagent audited the full diff, catching **4 blockers** (Wasm alignment UB, AZERTY applied to camera/typed input, SQL NULL-sheet/polygon-division hazards, 5 hardcoded i18n strings) and **10 medium issues** — all fixed and re-verified. Human reviewer still open. | [vercel/decision-log.md](vercel/decision-log.md) |
+| Database & Staging E2E | Live Supabase DB **untouched** (0 writes). Staged additive migration `20261215120000_catalog_v2_and_cut_validation.sql` hardened with full `line`/`polygon`/`circle` damage checks + `cut_unit()` enforcement + bucket MIME/size limits. Staging write-path E2E suite `scripts/e2e-v12-staging.mjs` authored with strict staging interlock (awaiting Staging Supabase project provisioning). | [supabase/release-report.md](supabase/release-report.md) |
+| Verification | `tsc` PASS · `npm test` **55/55** · `cargo test` **7/7** · CI `fmt`/`clippy`/`wasm32`/`next build` **PASS** · Playwright `ui-interactions.mjs` **36/36** · `verify-v12.mjs` **19/19** (0 errors, 0 overflow 320–1440 px FR & AR) | [vercel/test-manifest.md](vercel/test-manifest.md), [vercel/release-report.md](vercel/release-report.md) |

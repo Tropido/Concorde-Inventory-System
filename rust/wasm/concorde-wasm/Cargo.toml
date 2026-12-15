@@ -1,0 +1,13 @@
+[package]
+name = "concorde-wasm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Zero-dependency WebAssembly bridge exposing batch inventory and cutting kernels for RHE benchmarking"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+cutting-engine = { path = "../../crates/cutting-engine" }
+inventory-core = { path = "../../crates/inventory-core" }

@@ -33,8 +33,11 @@ export function unlockAudio() {
 }
 
 /** High beep and a short buzz for ok; two low beeps and a double buzz for refused. */
-export function feedback(ok: boolean) {
-  navigator.vibrate?.(ok ? 80 : [120, 60, 120]);
+export function feedback(ok: boolean, opts: { sound?: boolean; vibrate?: boolean } = {}) {
+  const sound = opts.sound ?? true;
+  const vibrate = opts.vibrate ?? true;
+  if (vibrate) navigator.vibrate?.(ok ? 80 : [120, 60, 120]);
+  if (!sound) return;
   try {
     const c = context();
     if (!c) return;

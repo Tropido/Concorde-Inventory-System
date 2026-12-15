@@ -188,9 +188,13 @@ export function TopBar({ user, today }: { user: { name: string; role: AppRole };
         className="relative w-full max-w-md"
         onSubmit={(e) => {
           e.preventDefault();
-          const code = q.trim().toUpperCase();
-          // ponytail: exact unit codes only; item and location search come with the catalogue screen.
-          if (code.startsWith("CE-")) router.push(`/units/${code}`);
+          const raw = q.trim();
+          if (!raw) return;
+          const upper = raw.toUpperCase();
+          if (/^CE-[A-Z]{3}-\d{6}$/.test(upper)) router.push(`/units/${upper}`);
+          else if (/^LOC-[A-Z0-9]+-R\d+$/i.test(upper)) router.push(`/racks?rack=${upper}`);
+          else if (upper.startsWith("LOC-")) router.push("/map");
+          else router.push(`/catalog?q=${encodeURIComponent(raw)}`);
         }}
       >
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-faint" aria-hidden />

@@ -4,10 +4,12 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { CutPlan } from "@/components/cut-plan";
 import { LabelPreview } from "@/components/label-preview";
+import { ProductVisual } from "@/components/product-visual";
 import { buildPlan, rectOf, type Cut, type Damage, type PlanRect, type Sheet } from "@/lib/cut";
 import { Card, DamageChip, EmptyState, FamilyNode, GradeBadge, PageHeader, Photo, StatusPill, TimelineItem, type MoveKind } from "@/components/ui";
 import { nameIn, num, tnd, type Tone } from "@/lib/data";
 import { day, shortLoc, time } from "@/lib/format";
+import { photoUrls } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -110,6 +112,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
   const famName = (f: NonNullable<typeof family>[number]) => (f.item_type ? nameIn({ fr: f.item_type.name_fr, ar: f.item_type.name_ar ?? undefined }, locale) : f.code);
   const damages = (inspections ?? []).filter((i) => i.grade_after > i.grade_before || i.damage_tags.length > 0);
   const lastPhotos = inspections?.find((i) => i.photos.length > 0);
+  const signedInspectionPhotos = await photoUrls(supabase, (lastPhotos?.photos ?? []).slice(0, 2));
 
   return (
     <>
@@ -133,16 +136,32 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
         <div className="grid content-start gap-4 xl:col-span-2">
           <Card pad={false}>
             <div className="grid gap-3 p-4 md:grid-cols-[1.6fr_1fr]">
-              <Photo className="aspect-[4/3] rounded-control" label={t("photoMain")} />
+              <ProductVisual
+                categoryPrefix={type.item_category?.code_prefix}
+                name={type.name_fr}
+                trackingMode={type.tracking_mode}
+                alt={t("photoMain")}
+                illustrativeLabel={t("illustrativePreview")}
+                className="aspect-[4/3] rounded-control border border-border"
+              />
               <div className="grid grid-cols-2 gap-3 md:grid-cols-1 md:grid-rows-2">
-                {[0, 1].map((n) => (
-                  <div key={n} className="relative">
-                    <Photo className="h-full min-h-28 rounded-control" label={lastPhotos?.photos[n] ? t("photoInspection") : undefined} />
-                    {lastPhotos?.photos[n] && (
-                      <StatusPill tone="red" className="absolute start-2 top-2">{t("photoTag", { date: day(lastPhotos.created_at, locale).slice(0, 5) })}</StatusPill>
-                    )}
-                  </div>
-                ))}
+                {[0, 1].map((n) => {
+                  const path = lastPhotos?.photos[n];
+                  const url = path ? signedInspectionPhotos.get(path) : undefined;
+                  return (
+                    <div key={n} className="relative overflow-hidden rounded-control">
+                      {url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={url} alt={t("photoInspection")} loading="lazy" className="h-full min-h-28 w-full object-cover" />
+                      ) : (
+                        <Photo className="h-full min-h-28 rounded-control" label={path ? t("photoInspection") : undefined} />
+                      )}
+                      {path && (
+                        <StatusPill tone="red" className="absolute start-2 top-2">{t("photoTag", { date: day(lastPhotos.created_at, locale).slice(0, 5) })}</StatusPill>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border p-5 md:grid-cols-3">
@@ -194,8 +213,15 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
         </div>
 
         <div className="grid content-start gap-4">
-          <Card title={t("label")} action={<span className="text-[12px] text-faint">50 × 25 mm</span>}>
-            <LabelPreview code={u.code} name={type.name_fr} />
+          <Card
+            title={t("label")}
+            action={
+              <Link href={`/labels?codes=${u.code}`} className="text-[12.5px] font-semibold text-primary hover:underline">
+                {t("printLabel")}
+              </Link>
+            }
+          >
+            <LabelPreview code={u.code} name={type.name_fr} format="dual-70x35" />
           </Card>
 
           <Card title={t("family")}>
