@@ -98,7 +98,7 @@ as $$
     power(greatest(ry - py, 0, py - (ry + rw)), 2);
 $$;
 
-create or replace function private.point_segment_dist_sq(px numeric, py numeric, ax numeric, ay numeric, bx numeric, by numeric)
+create or replace function private.point_segment_dist_sq(px numeric, py numeric, p1x numeric, p1y numeric, p2x numeric, p2y numeric)
 returns numeric
 language plpgsql
 immutable
@@ -106,21 +106,21 @@ strict
 set search_path = ''
 as $$
 declare
-  vx numeric := bx - ax;
-  vy numeric := by - ay;
+  vx numeric := p2x - p1x;
+  vy numeric := p2y - p1y;
   len_sq numeric := vx * vx + vy * vy;
   t numeric;
 begin
   if len_sq <= 0.000001 then
-    return power(px - ax, 2) + power(py - ay, 2);
+    return power(px - p1x, 2) + power(py - p1y, 2);
   end if;
-  t := greatest(0, least(1, ((px - ax) * vx + (py - ay) * vy) / len_sq));
-  return power(px - (ax + t * vx), 2) + power(py - (ay + t * vy), 2);
+  t := greatest(0, least(1, ((px - p1x) * vx + (py - p1y) * vy) / len_sq));
+  return power(px - (p1x + t * vx), 2) + power(py - (p1y + t * vy), 2);
 end;
 $$;
 
 -- Liang-Barsky segment-box intersection (exact parity with `segHitsBox` in lib/cut.ts).
-create or replace function private.segment_hits_rect(ax numeric, ay numeric, bx numeric, by numeric, rx numeric, ry numeric, rl numeric, rw numeric)
+create or replace function private.segment_hits_rect(p1x numeric, p1y numeric, p2x numeric, p2y numeric, rx numeric, ry numeric, rl numeric, rw numeric)
 returns boolean
 language plpgsql
 immutable
@@ -130,18 +130,18 @@ as $$
 declare
   t0 numeric := 0;
   t1 numeric := 1;
-  dx numeric := bx - ax;
-  dy numeric := by - ay;
+  dx numeric := p2x - p1x;
+  dy numeric := p2y - p1y;
   p numeric;
   q numeric;
   t numeric;
   i integer;
 begin
   for i in 1 .. 4 loop
-    if i = 1 then p := -dx; q := ax - rx;
-    elsif i = 2 then p := dx; q := rx + rl - ax;
-    elsif i = 3 then p := -dy; q := ay - ry;
-    else p := dy; q := ry + rw - ay;
+    if i = 1 then p := -dx; q := p1x - rx;
+    elsif i = 2 then p := dx; q := rx + rl - p1x;
+    elsif i = 3 then p := -dy; q := p1y - ry;
+    else p := dy; q := ry + rw - p1y;
     end if;
     if p = 0 then
       if q < 0 then return false; end if;
@@ -212,10 +212,10 @@ declare
   seg_count integer;
   i integer;
   j integer;
-  ax numeric;
-  ay numeric;
-  bx numeric;
-  by numeric;
+  p1x numeric;
+  p1y numeric;
+  p2x numeric;
+  p2y numeric;
   cx numeric;
   cy numeric;
   rad numeric;
@@ -262,12 +262,12 @@ begin
       if jsonb_typeof(pts -> 0) <> 'array' then
         raise exception 'malformed damage point' using errcode = 'check_violation', hint = 'badPlan';
       end if;
-      ax := (pts -> 0 ->> 0)::numeric;
-      ay := (pts -> 0 ->> 1)::numeric;
-      if ax is null or ay is null then
+      p1x := (pts -> 0 ->> 0)::numeric;
+      p1y := (pts -> 0 ->> 1)::numeric;
+      if p1x is null or p1y is null then
         raise exception 'malformed damage coordinates' using errcode = 'check_violation', hint = 'badPlan';
       end if;
-      if private.point_rect_dist_sq(ax, ay, rx, ry, rl, rw) <= m2 then
+      if private.point_rect_dist_sq(p1x, p1y, rx, ry, rl, rw) <= m2 then
         return true;
       end if;
       continue;
@@ -279,20 +279,20 @@ begin
       if jsonb_typeof(pts -> i) <> 'array' or jsonb_typeof(pts -> j) <> 'array' then
         raise exception 'malformed damage segment' using errcode = 'check_violation', hint = 'badPlan';
       end if;
-      ax := (pts -> i ->> 0)::numeric;
-      ay := (pts -> i ->> 1)::numeric;
-      bx := (pts -> j ->> 0)::numeric;
-      by := (pts -> j ->> 1)::numeric;
-      if ax is null or ay is null or bx is null or by is null then
+      p1x := (pts -> i ->> 0)::numeric;
+      p1y := (pts -> i ->> 1)::numeric;
+      p2x := (pts -> j ->> 0)::numeric;
+      p2y := (pts -> j ->> 1)::numeric;
+      if p1x is null or p1y is null or p2x is null or p2y is null then
         raise exception 'malformed damage coordinates' using errcode = 'check_violation', hint = 'badPlan';
       end if;
-      if private.segment_hits_rect(ax, ay, bx, by, rx, ry, rl, rw)
-         or private.point_rect_dist_sq(ax, ay, rx, ry, rl, rw) <= m2
-         or private.point_rect_dist_sq(bx, by, rx, ry, rl, rw) <= m2
-         or private.point_segment_dist_sq(rx, ry, ax, ay, bx, by) <= m2
-         or private.point_segment_dist_sq(rx + rl, ry, ax, ay, bx, by) <= m2
-         or private.point_segment_dist_sq(rx + rl, ry + rw, ax, ay, bx, by) <= m2
-         or private.point_segment_dist_sq(rx, ry + rw, ax, ay, bx, by) <= m2 then
+      if private.segment_hits_rect(p1x, p1y, p2x, p2y, rx, ry, rl, rw)
+         or private.point_rect_dist_sq(p1x, p1y, rx, ry, rl, rw) <= m2
+         or private.point_rect_dist_sq(p2x, p2y, rx, ry, rl, rw) <= m2
+         or private.point_segment_dist_sq(rx, ry, p1x, p1y, p2x, p2y) <= m2
+         or private.point_segment_dist_sq(rx + rl, ry, p1x, p1y, p2x, p2y) <= m2
+         or private.point_segment_dist_sq(rx + rl, ry + rw, p1x, p1y, p2x, p2y) <= m2
+         or private.point_segment_dist_sq(rx, ry + rw, p1x, p1y, p2x, p2y) <= m2 then
         return true;
       end if;
     end loop;
