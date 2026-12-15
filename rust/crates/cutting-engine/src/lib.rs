@@ -174,19 +174,10 @@ mod tests {
             l: 400.0,
             w: 300.0,
         };
-        let crossing = [
-            Point { x: 0.0, y: 200.0 },
-            Point {
-                x: 600.0,
-                y: 250.0,
-            },
-        ];
+        let crossing = [Point { x: 0.0, y: 200.0 }, Point { x: 600.0, y: 250.0 }];
         assert!(polyline_touches_rect(&crossing, 0.0, r));
 
-        let near = [
-            Point { x: 50.0, y: 85.0 },
-            Point { x: 550.0, y: 85.0 },
-        ];
+        let near = [Point { x: 50.0, y: 85.0 }, Point { x: 550.0, y: 85.0 }];
         assert!(polyline_touches_rect(&near, 20.0, r));
         assert!(!polyline_touches_rect(&near, 10.0, r));
     }
