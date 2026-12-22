@@ -6,12 +6,12 @@ import { AlertTriangle, Bug, Camera, CameraOff, Check, Flashlight, Keyboard, Loa
 import { useRouter } from "@/i18n/routing";
 import { btn, cn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { move } from "@/lib/actions";
-import { aimCrop, cameraReducer, gunBuffer, isIOS, isLive, isRepeat, videoConstraints, type CameraState } from "@/lib/camera";
+import { move, type ScanSource } from "@/lib/actions";
+import { aimCrop, cameraReducer, gunKeys, isIOS, isLive, isRepeat, videoConstraints, type CameraState } from "@/lib/camera";
 import { loadDecoder, type Decoder } from "@/lib/decoder";
 import { feedback, unlockAudio } from "@/lib/feedback";
 import { shortLoc } from "@/lib/format";
-import { extractCode, isLocationCode } from "@/lib/scan";
+import { codeFromKeys, extractCode, isLocationCode } from "@/lib/scan";
 import { DEFAULT_SCANNER_PREFS, loadScannerPrefs } from "@/lib/scanner-prefs";
 
 export { feedback };
@@ -88,12 +88,20 @@ export function Scanner({
     setFlash((f) => ({ ok, n: (f?.n ?? 0) + 1 }));
   };
 
-  const handle = (raw: string, source: "camera" | "hid" | "typed" = "camera") => {
+  /** `source` is kept on the movement, so the unit history shows which input made each step. */
+  const handle = (raw: string, source: ScanSource) => {
     // Only HID barcode gun bursts undergo AZERTY→QWERTY remapping; camera & typed inputs are already clean.
-    const layout = source === "hid" ? prefsRef.current.layout : "qwerty";
+    const layout = source === "gun" ? prefsRef.current.layout : "qwerty";
     const typed = source === "typed";
     const code = extractCode(raw, layout) ?? (typed ? extractCode(`LOC-${raw.trim()}`, "qwerty") : null);
-    if (!code) return;
+    if (!code) {
+      // A gun burst that is no code of ours: say so instead of staying silent.
+      if (source === "gun") {
+        signal(false);
+        setError(t("gunUnknown", { raw: raw.slice(0, 40) }));
+      }
+      return;
+    }
     const now = Date.now();
     if (!typed && isRepeat(seen.current, code, now)) return;
     if (busy.current) {
@@ -118,7 +126,7 @@ export function Scanner({
     } else if (!isLocationCode(code) && mode) {
       busy.current = true;
       startTransition(async () => {
-        const r = await move(crypto.randomUUID(), code, mode.kind, { event: mode.event });
+        const r = await move(crypto.randomUUID(), code, mode.kind, { event: mode.event, source });
         signal(r.ok);
         if (r.ok) {
           setLast(code);
@@ -137,7 +145,7 @@ export function Scanner({
       busy.current = true;
       moveId.current ??= crypto.randomUUID();
       startTransition(async () => {
-        const r = await move(moveId.current!, target.code, "put_away", { slot: code });
+        const r = await move(moveId.current!, target.code, "put_away", { slot: code, source });
         signal(r.ok);
         if (r.ok) {
           moveId.current = null;
@@ -324,11 +332,11 @@ export function Scanner({
         ctx.drawImage(v, c.sx, c.sy, c.size, c.size, 0, 0, c.out, c.out);
         const t0 = performance.now();
         try {
-          const [raw] = await d.detect(canvas);
+          const [hit] = await d.detect(canvas);
           if (debugRef.current && ++reads % 5 === 0) noteRef.current({ decode: `${reads} reads · ${Math.round(performance.now() - t0)} ms · ${c.size}px→${c.out}px` });
-          if (raw && !stopped) {
-            noteRef.current({ last: raw });
-            handleRef.current(raw, "camera");
+          if (hit && !stopped) {
+            noteRef.current({ last: `${hit.format} ${hit.rawValue}` });
+            handleRef.current(hit.rawValue, hit.format === "qr_code" ? "camera-qr" : "camera-code128");
           }
         } catch {
           // A frame that cannot be read is skipped.
@@ -347,15 +355,14 @@ export function Scanner({
   useEffect(() => {
     const prefs = loadScannerPrefs();
     prefsRef.current = prefs;
-    const feed = gunBuffer(prefs.gunGapMs, 6);
+    const keys = gunKeys(prefs.gunGapMs, 6, (text, _end, strokes) => {
+      setHidCount((n) => n + 1);
+      noteRef.current({ hid: text });
+      handleRef.current(codeFromKeys(strokes) ?? text, "gun"); // key positions first: layout and Caps Lock proof
+    });
     const onKey = (ev: KeyboardEvent) => {
       if (ev.target instanceof HTMLInputElement) return; // the typed field submits on its own
-      const code = feed(ev.key, performance.now());
-      if (code) {
-        setHidCount((n) => n + 1);
-        noteRef.current({ hid: code });
-        handleRef.current(code, "hid");
-      }
+      keys(ev);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

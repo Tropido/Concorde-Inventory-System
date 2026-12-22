@@ -59,6 +59,47 @@ export function extractCode(raw: string, layout: "auto" | "qwerty" | "azerty" = 
   return null;
 }
 
+/** A key the gun pressed: its position (KeyboardEvent.code) and Shift. The PC's layout and Caps Lock change neither. */
+export type Stroke = { code: string; shift: boolean };
+
+const US_SHIFTED_DIGITS = ")!@#$%^&*(";
+const FR_DIGIT_ROW = "à&é\"'(-è_ç"; // AZERTY number row without Shift; with Shift it types the digits
+const FR_LETTER = { Q: "A", A: "Q", W: "Z", Z: "W", M: "," } as Record<string, string>; // AZERTY letters that moved
+
+/** What a gun set to United States ("us") or France ("fr") means by pressing this key. */
+function gunChar(lang: "us" | "fr", code: string, shift: boolean): string {
+  const letter = code.match(/^Key([A-Z])$/)?.[1];
+  if (letter) {
+    const c = lang === "fr" ? (FR_LETTER[letter] ?? letter) : letter;
+    return shift ? c : c.toLowerCase();
+  }
+  const digit = code.match(/^Digit(\d)$/)?.[1];
+  if (digit) return lang === "us" ? (shift ? US_SHIFTED_DIGITS[+digit] : digit) : shift ? digit : FR_DIGIT_ROW[+digit];
+  const pad = code.match(/^Numpad(\d)$/)?.[1];
+  if (pad) return pad;
+  if (code === "NumpadSubtract") return "-";
+  if (code === "Minus") return lang === "us" ? (shift ? "_" : "-") : shift ? "°" : ")";
+  if (code === "Semicolon" && lang === "fr") return shift ? "M" : "m";
+  return "\u0000"; // a key no code uses: the reading fails
+}
+
+/**
+ * Reads a gun burst from the keys pressed instead of the characters typed, so the PC's layout
+ * (AZERTY or QWERTY) and Caps Lock do not matter. Tries the gun set to United States and to France,
+ * each with Shift as sent and inverted (some guns invert it to follow Caps Lock); a unit or
+ * location code comes out of only one of those readings.
+ */
+export function codeFromKeys(strokes: Stroke[]): string | null {
+  if (!strokes.length || strokes.some((s) => !s.code)) return null; // a device that reports no key positions
+  for (const lang of ["us", "fr"] as const) {
+    for (const flip of [false, true]) {
+      const code = extractCode(strokes.map((s) => gunChar(lang, s.code, s.shift !== flip)).join(""), "qwerty");
+      if (code) return code;
+    }
+  }
+  return null;
+}
+
 export function detectScanFormat(raw: string, layout: "auto" | "qwerty" | "azerty" = "auto"): "qr-url" | "code128-unit" | "code128-location" | "unknown" {
   const trimmed = raw.trim();
   const code = extractCode(trimmed, layout);

@@ -10,6 +10,9 @@ export type Tag =
 /** Staff account passwords: the one rule, checked live in Settings and enforced by the createUser action. */
 export const PASSWORD_MIN = 10;
 
+/** public_ref of the item type that Settings › scan test run creates its test units from. */
+export const TEST_ITEM_REF = "TEST-SCAN";
+
 export const GRADES: Grade[] = ["A", "B", "C", "D", "E", "F"];
 export const TAGS: Tag[] = [
   "burnt", "scratched", "chipped", "cracked", "shattered", "stained",

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aimCrop, cameraError, cameraReducer, gunBuffer, isIOS, isRepeat, videoConstraints, type CameraEvent, type CameraState } from "./camera.ts";
+import { aimCrop, cameraError, cameraReducer, gunBuffer, gunKeys, isIOS, isRepeat, videoConstraints, type CameraEvent, type CameraState } from "./camera.ts";
 
 const run = (events: CameraEvent[], from: CameraState = "idle") => events.reduce(cameraReducer, from);
 const start = { type: "start", secure: true, api: true } as const;
@@ -82,6 +82,44 @@ test("the gun's fast burst ending with Enter is a scan; slow typing is not", () 
   short("Shift", 0);
   short("A", 5);
   assert.equal(short("Enter", 10), null);
+});
+
+test("a gun burst ends on Enter, on Tab, or on a pause when the gun sends no suffix", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const scans: string[] = [];
+  let swallowed = 0;
+  const keys = gunKeys(80, 6, (text, end) => scans.push(`${text}/${end}`));
+  const type = (s: string, from: number, end?: string) => {
+    [...s].forEach((key, i) => keys({ key, timeStamp: from + i * 10, preventDefault: () => swallowed++ }));
+    if (end) keys({ key: end, timeStamp: from + s.length * 10, preventDefault: () => swallowed++ });
+  };
+  type("CE-CHR-000412", 0, "Enter");
+  type("LOC-A-R03-L2-S4", 1000, "Tab");
+  type("CE-CHR-000455", 2000);
+  assert.deepEqual(scans, ["CE-CHR-000412/Enter", "LOC-A-R03-L2-S4/Tab"]);
+  t.mock.timers.tick(240); // 3 × gap of silence closes the suffix-less burst
+  assert.deepEqual(scans.at(-1), "CE-CHR-000455/pause");
+  assert.equal(swallowed, 2);
+  type("ab", 5000); // a few stray keys are not a scan
+  t.mock.timers.tick(240);
+  assert.equal(scans.length, 3);
+});
+
+test("a gun burst also hands over its key positions and Shift states", () => {
+  let got: unknown = null;
+  const keys = gunKeys(80, 6, (_text, _end, strokes) => (got = strokes));
+  const press = (key: string, code: string, shiftKey: boolean, timeStamp: number) => keys({ key, code, shiftKey, timeStamp, preventDefault() {} });
+  // AZERTY PC with Caps Lock on, gun set to France: "ce6chr6…" typed, but the keys are still the gun's.
+  [..."ce6chr"].forEach((k, i) => press(k, k === "6" ? "Digit6" : `Key${k.toUpperCase()}`, k === "6", i * 10));
+  press("Enter", "Enter", false, 60);
+  assert.deepEqual(got, [
+    { code: "KeyC", shift: false },
+    { code: "KeyE", shift: false },
+    { code: "Digit6", shift: true },
+    { code: "KeyC", shift: false },
+    { code: "KeyH", shift: false },
+    { code: "KeyR", shift: false },
+  ]);
 });
 
 test("iPhone and iPad are recognised, Android is not", () => {

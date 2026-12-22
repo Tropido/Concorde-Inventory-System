@@ -5,9 +5,11 @@
  * use self-hosted zxing-wasm from public/zxing/ (copied by scripts/copy-wasm.mjs), never a CDN.
  */
 
-export type Decoder = { kind: "native" | "wasm"; formats: string[]; detect(source: HTMLCanvasElement): Promise<string[]> };
+export type Decoder = { kind: "native" | "wasm"; formats: string[]; detect(source: HTMLCanvasElement): Promise<Hit[]> };
+/** `format` is qr_code, code_128 or code_39: the same `LOC-…` text can come from either symbol. */
+export type Hit = { rawValue: string; format: string };
 
-type NativeDetector = { detect(source: CanvasImageSource): Promise<{ rawValue: string }[]> };
+type NativeDetector = { detect(source: CanvasImageSource): Promise<Hit[]> };
 type NativeCtor = { new (options: { formats: string[] }): NativeDetector; getSupportedFormats?(): Promise<string[]> };
 
 const DESIRED_FORMATS = ["qr_code", "code_128", "code_39"] as const;
@@ -31,7 +33,7 @@ async function load(): Promise<Decoder> {
       const usable = DESIRED_FORMATS.filter((f) => supported.includes(f));
       if (usable.includes("qr_code") && usable.includes("code_128")) {
         const d = new Native({ formats: [...usable] });
-        return { kind: "native", formats: [...usable], detect: async (s) => (await d.detect(s)).map((r) => r.rawValue) };
+        return { kind: "native", formats: [...usable], detect: (s) => d.detect(s) };
       }
     } catch {
       // A broken native detector (some Android WebViews) falls through to wasm.
@@ -43,5 +45,5 @@ async function load(): Promise<Decoder> {
     fireImmediately: true,
   });
   const d = new BarcodeDetector({ formats: [...DESIRED_FORMATS] });
-  return { kind: "wasm", formats: [...DESIRED_FORMATS], detect: async (s) => (await d.detect(s)).map((r) => r.rawValue) };
+  return { kind: "wasm", formats: [...DESIRED_FORMATS], detect: (s) => d.detect(s) };
 }

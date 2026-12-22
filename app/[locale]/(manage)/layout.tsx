@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
+import { ScanPopup } from "@/components/scan-popup";
 import { Sidebar, TopBar } from "@/components/shell";
 import { day } from "@/lib/format";
 import { getStaff } from "@/lib/supabase/server";
@@ -16,6 +17,7 @@ export default async function ManageLayout({ children, params }: { children: Rea
         <TopBar user={{ name: staff.full_name, role: staff.role }} today={day(new Date(), locale, true)} />
         <main className="mx-auto max-w-[1360px] px-6 py-7 lg:px-8">{children}</main>
       </div>
+      <ScanPopup />
     </div>
   );
 }

@@ -2,12 +2,14 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Keyboard, Printer, ScanBarcode, Smartphone, TriangleAlert, Volume2 } from "lucide-react";
+import { CheckCircle2, FlaskConical, Keyboard, Printer, ScanBarcode, Smartphone, TriangleAlert, Volume2 } from "lucide-react";
+import { useRouter } from "@/i18n/routing";
 import { Card, StatusPill, btn, cn, field } from "@/components/ui";
 import { code128Svg } from "@/lib/barcode";
-import { gunBuffer } from "@/lib/camera";
+import { createTestUnit } from "@/lib/actions";
+import { gunKeys, type GunEnd } from "@/lib/camera";
 import { feedback, unlockAudio } from "@/lib/feedback";
-import { detectScanFormat, extractCode } from "@/lib/scan";
+import { codeFromKeys, detectScanFormat, extractCode, type Stroke } from "@/lib/scan";
 import {
   DEFAULT_SCANNER_PREFS,
   loadScannerPrefs,
@@ -23,9 +25,13 @@ type ScanLog = {
   resolved: string | null;
   format: ReturnType<typeof detectScanFormat>;
   azertyRemapped: boolean;
+  byKeys: boolean; // read from the key positions (layout and Caps Lock proof)
   avgGapMs: number;
+  end: GunEnd | "typed";
   at: string;
 };
+/** One keydown as the page received it, with the ms since the previous one. */
+type RawKey = { id: number; key: string; code: string; dt: number };
 
 /**
  * Scanner & Hardware Settings (Roadmap V2 §2.3):
@@ -42,7 +48,7 @@ export function ScannerSettings() {
   const [listening, setListening] = useState(false);
   const [logs, setLogs] = useState<ScanLog[]>([]);
   const [manual, setManual] = useState("");
-  const timesRef = useRef<number[]>([]);
+  const [raw, setRaw] = useState<RawKey[]>([]);
   const nextId = useRef(1);
 
   useEffect(() => {
@@ -58,10 +64,11 @@ export function ScannerSettings() {
     });
   };
 
-  const recordScan = (raw: string, avgGapMs: number) => {
+  const recordScan = (raw: string, avgGapMs: number, end: ScanLog["end"], strokes: Stroke[] = []) => {
     const direct = extractCode(raw, "qwerty");
-    const resolved = extractCode(raw, prefs.layout);
-    const azertyRemapped = !direct && !!resolved;
+    const byKeys = codeFromKeys(strokes);
+    const resolved = byKeys ?? extractCode(raw, prefs.layout);
+    const azertyRemapped = !byKeys && !direct && !!resolved;
     const format = detectScanFormat(raw, prefs.layout);
     if (prefs.sound || prefs.vibrate) {
       unlockAudio();
@@ -74,7 +81,9 @@ export function ScannerSettings() {
         resolved,
         format,
         azertyRemapped,
+        byKeys: !!byKeys && byKeys !== direct,
         avgGapMs: Math.round(avgGapMs),
+        end,
         at: new Date().toLocaleTimeString(locale === "ar" ? "ar-TN" : "fr-FR"),
       },
       ...prev.slice(0, 7),
@@ -83,29 +92,23 @@ export function ScannerSettings() {
 
   useEffect(() => {
     if (!listening) return;
-    const feed = gunBuffer(prefs.gunGapMs, 4);
-    timesRef.current = [];
+    let chars: number[] = []; // times of the current burst's characters, for the ms/char figure
+    let prev = 0;
+    const keys = gunKeys(prefs.gunGapMs, 4, (burst, end, strokes) => {
+      const avg = chars.length > 1 ? (chars[chars.length - 1] - chars[0]) / (chars.length - 1) : 0;
+      chars = [];
+      recordScan(burst, avg, end, strokes);
+    });
     const onKey = (ev: KeyboardEvent) => {
+      const dt = prev ? Math.round(ev.timeStamp - prev) : 0;
+      prev = ev.timeStamp;
+      setRaw((r) => [{ id: nextId.current++, key: ev.key, code: ev.code, dt }, ...r].slice(0, 60));
       if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement) return;
-      const now = performance.now();
-      if (ev.key === "Enter") {
-        const burst = feed(ev.key, now);
-        const ts = timesRef.current;
-        timesRef.current = [];
-        if (burst) {
-          ev.preventDefault();
-          const avg = ts.length > 1 ? (ts[ts.length - 1] - ts[0]) / (ts.length - 1) : 0;
-          recordScan(burst, avg);
-        }
-        return;
-      }
       if (ev.key.length === 1) {
-        if (timesRef.current.length && now - timesRef.current[timesRef.current.length - 1] > prefs.gunGapMs) {
-          timesRef.current = [];
-        }
-        timesRef.current.push(now);
-        feed(ev.key, now);
+        if (chars.length && ev.timeStamp - chars[chars.length - 1] > prefs.gunGapMs) chars = [];
+        chars.push(ev.timeStamp);
       }
+      keys(ev);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -126,6 +129,7 @@ export function ScannerSettings() {
         }
       >
         <p className="text-[13px] text-muted">{t("intro")}</p>
+        <PcKeyboard />
 
         {/* Device settings */}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -195,7 +199,8 @@ export function ScannerSettings() {
             <button
               type="button"
               aria-pressed={listening}
-              onClick={() => {
+              onClick={(ev) => {
+                ev.currentTarget.blur(); // so the gun's Enter cannot press this button again
                 unlockAudio();
                 setListening((v) => !v);
               }}
@@ -211,7 +216,7 @@ export function ScannerSettings() {
             onSubmit={(ev) => {
               ev.preventDefault();
               if (!manual.trim()) return;
-              recordScan(manual, 0);
+              recordScan(manual, 0, "typed");
               setManual("");
             }}
           >
@@ -243,12 +248,44 @@ export function ScannerSettings() {
                   </span>
                   <span className="flex flex-wrap items-center gap-2">
                     {l.azertyRemapped && <StatusPill tone="amber">{t("azertyFixed")}</StatusPill>}
+                    {l.byKeys && <StatusPill tone="amber">{t("byKeys")}</StatusPill>}
+                    {l.end !== "typed" && <StatusPill tone={l.end === "pause" ? "amber" : "neutral"}>{t(`end.${l.end}`)}</StatusPill>}
                     {l.avgGapMs > 0 && <span className="tabular-nums text-faint">{t("msPerChar", { ms: l.avgGapMs })}</span>}
                     <span className="tabular-nums text-faint">{l.at}</span>
                   </span>
                 </li>
               ))}
             </ul>
+          )}
+
+          {listening && (
+            <div className="mt-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="label">{t("rawTitle")}</span>
+                {raw.length > 0 && (
+                  <button type="button" onClick={() => setRaw([])} className={btn("ghost", "sm")}>
+                    {t("rawClear")}
+                  </button>
+                )}
+              </div>
+              <p className="text-[12px] text-faint">{t("rawHint", { gap: prefs.gunGapMs })}</p>
+              <div dir="ltr" className="mt-2 flex min-h-10 flex-wrap gap-1 rounded-control border border-border bg-surface p-2 font-mono text-[11.5px]">
+                {raw.length === 0 ? (
+                  <span className="text-faint">{t("rawEmpty")}</span>
+                ) : (
+                  [...raw].reverse().map((k) => (
+                    <span
+                      key={k.id}
+                      title={k.code}
+                      className={cn("rounded px-1.5 py-0.5", k.key.length === 1 ? "bg-bg" : "bg-primary/10 font-semibold text-primary", k.dt > prefs.gunGapMs && "ring-1 ring-grade-e")}
+                    >
+                      {k.key === " " ? "␣" : k.key}
+                      <span className="ms-1 text-faint">+{k.dt}</span>
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
           )}
         </div>
 
@@ -283,6 +320,66 @@ export function ScannerSettings() {
           </div>
         </div>
       </Card>
+    </div>
+  );
+}
+
+/** Settings › scan test run: receives one fresh test unit, then the page shows its labels. */
+export function NewTestUnit() {
+  const t = useTranslations("settings.testRun");
+  const e = useTranslations("errors");
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={async () => {
+          setPending(true);
+          setError(null);
+          const r = await createTestUnit();
+          if (r.ok) router.refresh();
+          else setError(e(r.error));
+          setPending(false);
+        }}
+        className={btn("primary", "md")}
+      >
+        <FlaskConical className="size-4" aria-hidden /> {t("create")}
+      </button>
+      {error && <span role="alert" className="text-[13px] font-semibold text-grade-e-fg">{error}</span>}
+    </div>
+  );
+}
+
+/**
+ * What this PC's keyboard is set to, so people can check it before scanning. Scans no longer depend
+ * on it (codeFromKeys), but other software the gun types into does. The layout needs Chrome or Edge.
+ */
+function PcKeyboard() {
+  const t = useTranslations("settings.scanner.pc");
+  const [layout, setLayout] = useState<"azerty" | "qwerty" | "other" | "unknown">("unknown");
+  const [caps, setCaps] = useState<boolean | null>(null);
+  useEffect(() => {
+    const kb = (navigator as { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard;
+    kb?.getLayoutMap?.()
+      .then((m) => setLayout(m.get("KeyQ") === "a" ? "azerty" : m.get("KeyQ") === "q" ? "qwerty" : "other"))
+      .catch(() => {});
+    const onCaps = (ev: KeyboardEvent | MouseEvent) => setCaps(ev.getModifierState?.("CapsLock") === true);
+    window.addEventListener("keydown", onCaps);
+    window.addEventListener("mousedown", onCaps);
+    return () => {
+      window.removeEventListener("keydown", onCaps);
+      window.removeEventListener("mousedown", onCaps);
+    };
+  }, []);
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
+      <span className="label">{t("title")}</span>
+      <StatusPill tone={layout === "azerty" ? "green" : layout === "unknown" ? "neutral" : "amber"}>{t(`layout.${layout}`)}</StatusPill>
+      <StatusPill tone={caps === null ? "neutral" : caps ? "amber" : "green"}>{t(caps === null ? "capsUnknown" : caps ? "capsOn" : "capsOff")}</StatusPill>
+      <span className="text-faint">{t("hint")}</span>
     </div>
   );
 }

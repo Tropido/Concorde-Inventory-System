@@ -184,6 +184,12 @@
     "noFamily": "Pièce d’origine : pas de parent ni de pièces découpées.",
     "noDamage": "Aucun dommage",
     "noDamageHint": "Aucune inspection n’a baissé la note.",
+    "source": {
+      "camera-qr": "QR · caméra",
+      "camera-code128": "Code-barres · caméra",
+      "gun": "Code-barres · lecteur",
+      "typed": "Saisi à la main"
+    },
     "kind": {
       "receive": "Réception",
       "put_away": "Rangement",
@@ -489,6 +495,7 @@
       },
       "cameraOffUnit": "En attendant : utilisez le pistolet ou saisissez le code de l’unité.",
       "wait": "Scan précédent en cours d’enregistrement : scannez à nouveau.",
+      "gunUnknown": "Code-barres non reconnu ({raw}). Vérifiez : clavier du PC en français (AZERTY), Verr. Maj désactivé, puis scannez à nouveau.",
       "hidDetected": "{n, plural, one {Lecteur HID détecté (# scan)} other {Lecteur HID détecté (# scans)}}",
       "camera": {
         "idle": "Démarrage de la caméra…",
@@ -749,7 +756,25 @@
     "submit": "Se connecter",
     "error": "E-mail ou mot de passe incorrect.",
     "inactive": "Ce compte n’est pas actif. Demandez à un administrateur.",
-    "help": "Pas de compte ? Un administrateur le crée pour vous."
+    "help": "Pas de compte ? Un administrateur le crée pour vous.",
+    "demo": "Comptes de test · connexion en un clic"
+  },
+  "scanPopup": {
+    "title": "Code scanné",
+    "close": "Fermer",
+    "loading": "recherche…",
+    "ready": "Unité en bon état",
+    "readyHint": "Elle peut aller en rayon ou partir sur un événement.",
+    "putAway": "Ranger (scanner l’emplacement)",
+    "inspect": "Inspecter",
+    "cut": "Découper",
+    "open": "Ouvrir la fiche",
+    "label": "Imprimer l’étiquette",
+    "locationHint": "C’est une étiquette d’emplacement. Scannez d’abord une unité pour la ranger ici.",
+    "openRack": "Voir le rack",
+    "capsOn": "Verr. Maj activé : désactivez-le avant de scanner.",
+    "unreadable": "Code-barres non reconnu",
+    "unreadableHint": "Ce n’est pas une étiquette Concorde, ou la lecture a été brouillée. Vérifiez : clavier du PC en français (AZERTY), Verr. Maj désactivé, pistolet en langue « UNITED STATES » ou « FRANCE ». Puis scannez à nouveau."
   },
   "errors": {
     "unknownUnit": "Unité inconnue.",
@@ -943,7 +968,7 @@
     "passwordOk": "Longueur suffisante",
     "scanner": {
       "title": "Lecteurs codes-barres et matériel (YHD-1100LB / HID)",
-      "intro": "Configurez les pistolets laser 1D (Code 128) ou 2D connectés en Bluetooth HID, récepteur USB 2,4 GHz ou filaire. Un lecteur HID se comporte comme un clavier : l’état passe à « détecté » dès qu’une rafale rapide terminée par Entrée est reçue.",
+      "intro": "Configurez les pistolets laser 1D (Code 128) ou 2D connectés en Bluetooth HID, récepteur USB 2,4 GHz ou filaire. Un lecteur HID se comporte comme un clavier : l’état passe à « détecté » dès qu’une rafale rapide est reçue (fin par Entrée, Tab ou une courte pause).",
       "hidDetected": "{n, plural, one {Entrée HID détectée (# scan)} other {Entrée HID détectée (# scans)}}",
       "hidStandby": "En attente d’un scan HID",
       "layoutLabel": "Correction clavier (AZERTY / QWERTY)",
@@ -959,20 +984,54 @@
       "batchDefault": "Mode rafale par défaut",
       "msPerChar": "{ms} ms/car.",
       "testTitle": "Banc de test et diagnostic lecteur",
-      "testHint": "Activez l’écoute puis scannez un code-barres avec votre pistolet (suffixe Entrée requis), ou simulez une chaîne ci-dessous.",
+      "testHint": "Activez l’écoute, cliquez dans une zone vide de la page, puis scannez un code-barres avec votre pistolet. Les touches reçues s’affichent ci-dessous.",
+      "end": {
+        "Enter": "fin : Entrée",
+        "Tab": "fin : Tab",
+        "pause": "fin : pause (pistolet sans suffixe)"
+      },
+      "rawTitle": "Touches reçues (brut)",
+      "rawHint": "Chaque touche que la page reçoit, avec les ms depuis la précédente (cadre rouge : plus de {gap} ms). Si rien n’apparaît pendant un scan, le pistolet n’écrit pas dans cette fenêtre : cliquez dans la page puis réessayez, ou testez-le dans le Bloc-notes.",
+      "rawEmpty": "Aucune touche reçue pour l’instant.",
+      "rawClear": "Effacer",
       "startTest": "Activer l’écoute HID",
       "stopTest": "Arrêter l’écoute",
       "simulatePlaceholder": "Simuler un scan brut (ex. CE-CHR-000412 ou AZERTY)",
       "simulateBtn": "Tester",
       "unrecognized": "Code non reconnu",
       "azertyFixed": "AZERTY corrigé",
+      "byKeys": "Lu par position des touches",
+      "pc": {
+        "title": "Clavier de ce PC",
+        "layout": {
+          "azerty": "AZERTY (français)",
+          "qwerty": "QWERTY (anglais)",
+          "other": "Autre disposition",
+          "unknown": "Disposition non détectée"
+        },
+        "capsOn": "Verr. Maj activé",
+        "capsOff": "Verr. Maj désactivé",
+        "capsUnknown": "Verr. Maj : appuyez sur une touche",
+        "hint": "Recommandé : AZERTY français et Verr. Maj désactivé. Les scans marchent aussi en QWERTY ou avec Verr. Maj."
+      },
       "guideTitle": "Compatibilité YHD-1100LB / EHD 1100LB",
       "guide1": "Le YHD-1100LB est un lecteur laser 1D : il lit le code-barres Code 128 sur les étiquettes double format (pas le QR).",
       "guide2": "Les téléphones iPhone et Android lisent à la fois le QR code et le Code 128 vers la même unité.",
-      "guide3": "Réglez le pistolet en mode clavier HID avec suffixe Entrée (CR/LF). Si votre PC est en AZERTY, laissez la correction en Automatique.",
+      "guide3": "Pistolet en mode clavier (langue UNITED STATES ou FRANCE, fin de code CR). L’application lit le code par la position des touches : PC en AZERTY ou QWERTY, Verr. Maj activé ou non.",
       "guide4": "Utilisez le format 70 × 35 mm pour les étiquettes lues au laser 1D afin de garder des marges calmes suffisantes.",
       "sampleStrip": "Bande de test Code 128 (imprimable)",
       "printStrip": "Imprimer le test"
+    },
+    "testRun": {
+      "title": "Parcours de test : une étape au QR, la suivante au code-barres",
+      "intro": "Crée une unité de test (article « TEST · Unité de test scan ») pour vérifier qu’une étape faite au QR et la suivante faite au lecteur code-barres s’enchaînent sur la même unité, et que l’historique les montre. Imprimez les trois étiquettes ci-dessous.",
+      "create": "Nouvelle unité de test",
+      "step1": "Téléphone, QR : ouvrez l’application ouvrier › Scanner, scannez le QR de l’unité, touchez « Scanner l’emplacement », puis scannez le QR de l’emplacement 1 ({slot}).",
+      "step2": "PC, lecteur USB : sur le tableau de bord (ou toute page sauf Paramètres), scannez le code-barres de l’unité, choisissez « Ranger » › « Scanner l’emplacement », puis scannez le code-barres de l’emplacement 2 ({slot}).",
+      "step3": "Ouvrez l’historique : Réception, puis Rangement « QR · caméra » vers l’emplacement 1, puis Rangement « Code-barres · lecteur » vers l’emplacement 2.",
+      "unitLabel": "Unité de test",
+      "slotLabel": "Emplacement de test {n}",
+      "history": "Historique de {code}"
     }
   },
   "labels": {

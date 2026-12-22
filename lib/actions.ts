@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { GRADES, PASSWORD_MIN, TAGS, type Grade, type Tag } from "@/lib/data";
+import { GRADES, PASSWORD_MIN, TAGS, TEST_ITEM_REF, type Grade, type Tag } from "@/lib/data";
+import { unitByCode } from "@/lib/queries";
+import { extractCode, isLocationCode, verdict } from "@/lib/scan";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient, getStaff } from "@/lib/supabase/server";
 import fr from "@/messages/fr.json";
@@ -54,7 +56,35 @@ export async function signOut(form: FormData) {
   redirect(`/${localeOf(form.get("locale"))}/login`);
 }
 
+/* ---------------------------------------------------------------- scan pop-up */
+
+/** What a gun-scanned code points at, read with the user's own rights (RLS). */
+export async function lookupCode(raw: string) {
+  const code = extractCode(raw, "qwerty");
+  if (!code) return null;
+  const supabase = await createClient();
+  if (isLocationCode(code)) {
+    const { data } = await supabase.from("location").select("code, name").eq("code", code).maybeSingle();
+    return data && { kind: "location" as const, ...data };
+  }
+  const u = await unitByCode(supabase, code);
+  if (!u) return null;
+  return {
+    kind: "unit" as const,
+    code: u.code,
+    grade: u.grade,
+    provisional: u.grade_provisional,
+    name: u.item_type ? { fr: u.item_type.name_fr, ar: u.item_type.name_ar ?? undefined } : null,
+    location: u.location?.code ?? null,
+    verdict: verdict(u),
+  };
+}
+
 /* ---------------------------------------------------------------- movements */
+
+// The input that made a scan, stored in movement.device_id (the unit history shows it).
+const SCAN_SOURCES = ["camera-qr", "camera-code128", "gun", "typed"] as const;
+export type ScanSource = (typeof SCAN_SOURCES)[number];
 
 // Where each scan sends the unit; a put-away goes to the scanned slot.
 const DEST = { pick: "LOC-DISPATCH", dispatch: "LOC-EVENTS", return: "LOC-INSPECTION", workshop: "LOC-WORKSHOP" } as const;
@@ -67,7 +97,7 @@ export async function move(
   id: string,
   unitCode: string,
   kind: "put_away" | "pick" | "dispatch" | "return" | "workshop",
-  opts: { slot?: string; event?: string } = {},
+  opts: { slot?: string; event?: string; source?: ScanSource } = {},
 ): Promise<Result> {
   if (!UUID.test(id)) return { ok: false, error: "failed" };
   const supabase = await createClient();
@@ -86,6 +116,7 @@ export async function move(
     to_location_id: to.id,
     event_id: kind === "pick" ? event!.id : null,
     client_time: new Date().toISOString(),
+    device_id: SCAN_SOURCES.find((s) => s === opts.source) ?? null,
   });
   return !error || error.code === "23505" ? { ok: true } : fail("move", error);
 }
@@ -494,6 +525,32 @@ export async function receive(itemTypeId: string, quantity: number, grade: Grade
     .insert(Array.from({ length: quantity }, () => ({ item_type_id: itemTypeId, location_id: reception.id, grade })))
     .select("code");
   return error ? fail("receive", error) : { ok: true, codes: data.map((u) => u.code).sort() };
+}
+
+/** Settings › scan test run: one fresh unit of the test item type (created on first use). */
+export async function createTestUnit(): Promise<Result & { codes?: string[] }> {
+  const supabase = await createClient();
+  const { data: type } = await supabase.from("item_type").select("id").eq("public_ref", TEST_ITEM_REF).maybeSingle();
+  if (type) return receive(type.id, 1, "A");
+  const { data: category } = await supabase.from("item_category").select("id").order("code_prefix").limit(1).maybeSingle();
+  if (!category) return { ok: false, error: "failed" };
+  const made = await createItemType(
+    {
+      category_id: category.id,
+      name_fr: "TEST · Unité de test scan (QR + code-barres)",
+      name_ar: "اختبار · وحدة اختبار المسح",
+      tracking_mode: "unit",
+      consumable: false,
+      uom: "pc",
+      replacement_value_tnd: 0,
+      repair_cost_tnd: 0,
+      buffer_days_before: 0,
+      buffer_days_after: 0,
+      public_ref: TEST_ITEM_REF,
+    },
+    { quantity: 1, grade: "A" },
+  );
+  return made.ok && made.codes ? { ok: true, codes: made.codes } : { ok: false, error: made.ok ? (made.receiveError ?? "failed") : made.error };
 }
 
 /* ---------------------------------------------------------------- staff accounts (admin) */

@@ -29,6 +29,10 @@ const REVIEW_TONE = { provisional: "amber", approved: "green", adjusted: "blue",
 /** transformation.plan as cut_unit stores it (see lib/cut.ts). */
 type StoredPlan = { sheet: Sheet; damage?: Damage[]; margin?: number; kerf?: number; cuts?: Cut[]; rects?: PlanRect[] };
 
+// The input that made a scan (movement.device_id, written by the move action).
+const SOURCES = ["camera-qr", "camera-code128", "gun", "typed"] as const;
+type Source = (typeof SOURCES)[number];
+
 export default async function UnitPage({ params }: { params: Promise<{ locale: string; code: string }> }) {
   const { locale, code } = await params;
   setRequestLocale(locale);
@@ -44,7 +48,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
   const [{ data: moves }, { data: inspections }, { data: family }, { data: transforms }] = await Promise.all([
     supabase
       .from("movement")
-      .select("id, kind, server_time, note, from:from_location_id(code), to:to_location_id(code), user:user_id(full_name)")
+      .select("id, kind, server_time, note, device_id, from:from_location_id(code), to:to_location_id(code), user:user_id(full_name)")
       .eq("unit_id", u.id)
       .order("server_time", { ascending: false }),
     supabase
@@ -190,6 +194,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
                       </span>
                     )}
                     {e.m.note && <span className="text-[12.5px] text-faint">{e.m.note}</span>}
+                    {SOURCES.includes(e.m.device_id as Source) && <StatusPill tone="blue">{t(`source.${e.m.device_id as Source}`)}</StatusPill>}
                   </TimelineItem>
                 ) : (
                   <TimelineItem
