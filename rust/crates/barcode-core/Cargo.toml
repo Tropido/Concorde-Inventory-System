@@ -1,0 +1,8 @@
+[package]
+name = "barcode-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "ISO/IEC 15417 Code 128B encoder and HID scan normalizer for Concorde Stock"
+
+[dependencies]

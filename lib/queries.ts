@@ -1,6 +1,7 @@
 import "server-only";
 import type { MapData } from "@/components/floor-map";
 import { addDays, available } from "@/lib/availability";
+import { TEST_ITEM_REF } from "@/lib/data";
 import type { createClient } from "@/lib/supabase/server";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -28,6 +29,23 @@ export async function nextAtReception(supabase: Client) {
 export async function suggestSlot(supabase: Client, unitId: string) {
   const { data } = await supabase.rpc("suggest_slot", { p_unit: unitId });
   return data?.[0]?.code ?? null;
+}
+
+/**
+ * Settings › scan test run: the newest test unit and two slots for its two put-aways. A slot that
+ * holds only test units counts as empty, so the same two slots stay listed between the phases.
+ */
+export async function testRun(supabase: Client) {
+  const { data: type } = await supabase.from("item_type").select("id").eq("public_ref", TEST_ITEM_REF).maybeSingle();
+  const [{ data: units }, { data: slots }, { data: fill }] = await Promise.all([
+    type ? supabase.from("unit").select("code, location_id").eq("item_type_id", type.id).order("code", { ascending: false }) : { data: [] },
+    supabase.from("location").select("id, code").eq("kind", "slot").gt("capacity", 0).order("code").limit(5000),
+    supabase.from("location_fill").select("location_id, units").gt("units", 0).limit(5000),
+  ]);
+  const tests = new Map<string, number>();
+  for (const u of units ?? []) if (u.location_id) tests.set(u.location_id, (tests.get(u.location_id) ?? 0) + 1);
+  const busy = new Set((fill ?? []).filter((f) => f.location_id && (f.units ?? 0) > (tests.get(f.location_id) ?? 0)).map((f) => f.location_id));
+  return { unit: units?.[0]?.code ?? null, slots: (slots ?? []).filter((s) => !busy.has(s.id)).slice(0, 2).map((s) => s.code) };
 }
 
 /* ---------------------------------------------------------------- occupancy (floor map, dashboard) */

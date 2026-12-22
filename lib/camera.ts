@@ -4,6 +4,8 @@
  * No DOM access here, so all of it runs under `node --test`.
  */
 
+import type { Stroke } from "./scan.ts";
+
 export type CameraState =
   | "idle" // not started yet
   | "insecure" // page opened over plain http: browsers hide the camera API
@@ -115,6 +117,39 @@ export function gunBuffer(gap = 80, min = 6) {
     }
     if (key.length === 1) buffer += key;
     return null;
+  };
+}
+
+export type GunEnd = "Enter" | "Tab" | "pause";
+
+/**
+ * keydown handler for a gun. A burst ends with Enter or Tab, or with a pause of 3 × `gap` when the
+ * gun is set to send no suffix. The ending key is swallowed so it cannot click the focused button.
+ */
+export function gunKeys(gap: number, min: number, onScan: (text: string, end: GunEnd, keys: Stroke[]) => void) {
+  const feed = gunBuffer(gap, min);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let keys: Stroke[] = []; // the burst's key positions, kept in step with feed's buffer
+  let last = -Infinity;
+  const done = (text: string | null, end: GunEnd) => {
+    const k = keys;
+    keys = [];
+    if (text) onScan(text, end, k);
+    return !!text;
+  };
+  return (ev: Pick<KeyboardEvent, "key" | "timeStamp" | "preventDefault"> & Partial<Pick<KeyboardEvent, "code" | "shiftKey">>) => {
+    clearTimeout(timer);
+    if (ev.timeStamp - last > gap) keys = [];
+    last = ev.timeStamp;
+    if (ev.key === "Enter" || ev.key === "Tab") {
+      if (done(feed("Enter", ev.timeStamp), ev.key)) ev.preventDefault();
+      return;
+    }
+    feed(ev.key, ev.timeStamp);
+    if (ev.key.length !== 1) return;
+    keys.push({ code: ev.code ?? "", shift: ev.shiftKey ?? false });
+    const at = ev.timeStamp;
+    timer = setTimeout(() => done(feed("Enter", at), "pause"), gap * 3); // as if Enter came right after the last key
   };
 }
 

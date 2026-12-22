@@ -2,7 +2,9 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AlertTriangle } from "lucide-react";
 import { LanguageSwitch } from "@/components/shell";
 import { btn, field as fieldStyle } from "@/components/ui";
+import { DemoLogins } from "@/components/demo-logins";
 import { signIn } from "@/lib/actions";
+import { demoLogins } from "@/lib/demo-logins";
 
 const field = fieldStyle("lg", "w-full");
 
@@ -52,6 +54,7 @@ export default async function LoginPage({
           </label>
           <button type="submit" className={btn("primary", "lg", "mt-6 w-full")}>{t("submit")}</button>
           <p className="mt-4 text-center text-[12.5px] text-faint">{t("help")}</p>
+          <DemoLogins accounts={demoLogins(process.env.DEMO_LOGINS, process.env.VERCEL_ENV)} />
         </form>
       </div>
     </main>

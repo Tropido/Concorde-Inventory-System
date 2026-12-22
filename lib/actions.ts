@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { GRADES, PASSWORD_MIN, TAGS, type Grade, type Tag } from "@/lib/data";
+import { GRADES, PASSWORD_MIN, TAGS, TEST_ITEM_REF, type Grade, type Tag } from "@/lib/data";
+import { unitByCode } from "@/lib/queries";
+import { extractCode, isLocationCode, verdict } from "@/lib/scan";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient, getStaff } from "@/lib/supabase/server";
 import fr from "@/messages/fr.json";
@@ -54,7 +56,35 @@ export async function signOut(form: FormData) {
   redirect(`/${localeOf(form.get("locale"))}/login`);
 }
 
+/* ---------------------------------------------------------------- scan pop-up */
+
+/** What a gun-scanned code points at, read with the user's own rights (RLS). */
+export async function lookupCode(raw: string) {
+  const code = extractCode(raw, "qwerty");
+  if (!code) return null;
+  const supabase = await createClient();
+  if (isLocationCode(code)) {
+    const { data } = await supabase.from("location").select("code, name").eq("code", code).maybeSingle();
+    return data && { kind: "location" as const, ...data };
+  }
+  const u = await unitByCode(supabase, code);
+  if (!u) return null;
+  return {
+    kind: "unit" as const,
+    code: u.code,
+    grade: u.grade,
+    provisional: u.grade_provisional,
+    name: u.item_type ? { fr: u.item_type.name_fr, ar: u.item_type.name_ar ?? undefined } : null,
+    location: u.location?.code ?? null,
+    verdict: verdict(u),
+  };
+}
+
 /* ---------------------------------------------------------------- movements */
+
+// The input that made a scan, stored in movement.device_id (the unit history shows it).
+const SCAN_SOURCES = ["camera-qr", "camera-code128", "gun", "typed"] as const;
+export type ScanSource = (typeof SCAN_SOURCES)[number];
 
 // Where each scan sends the unit; a put-away goes to the scanned slot.
 const DEST = { pick: "LOC-DISPATCH", dispatch: "LOC-EVENTS", return: "LOC-INSPECTION", workshop: "LOC-WORKSHOP" } as const;
@@ -67,7 +97,7 @@ export async function move(
   id: string,
   unitCode: string,
   kind: "put_away" | "pick" | "dispatch" | "return" | "workshop",
-  opts: { slot?: string; event?: string } = {},
+  opts: { slot?: string; event?: string; source?: ScanSource } = {},
 ): Promise<Result> {
   if (!UUID.test(id)) return { ok: false, error: "failed" };
   const supabase = await createClient();
@@ -86,6 +116,7 @@ export async function move(
     to_location_id: to.id,
     event_id: kind === "pick" ? event!.id : null,
     client_time: new Date().toISOString(),
+    device_id: SCAN_SOURCES.find((s) => s === opts.source) ?? null,
   });
   return !error || error.code === "23505" ? { ok: true } : fail("move", error);
 }
@@ -270,6 +301,219 @@ export async function cutWithPlan(form: FormData): Promise<Result & { codes?: st
 
 /* ---------------------------------------------------------------- catalogue */
 
+const PREFIX_RE = /^[A-Z]{3}$/;
+const TRACKING_MODES: Enums["tracking_mode"][] = ["unit", "material", "roll", "crate"];
+const UOMS = ["pc", "m2", "m"] as const;
+
+export type ItemTypeInput = {
+  category_id: string;
+  name_fr: string;
+  name_ar?: string | null;
+  name_en?: string | null;
+  tracking_mode: Enums["tracking_mode"];
+  consumable: boolean;
+  uom: "pc" | "m2" | "m";
+  length_mm?: number | null;
+  width_mm?: number | null;
+  thickness_mm?: number | null;
+  replacement_value_tnd: number;
+  repair_cost_tnd: number;
+  home_location_id?: string | null;
+  buffer_days_before: number;
+  buffer_days_after: number;
+  low_stock_threshold?: number | null;
+  public_ref?: string | null;
+};
+
+function sanitizeItemType(input: ItemTypeInput) {
+  const name_fr = (input.name_fr ?? "").trim().slice(0, 160);
+  if (!name_fr || !TRACKING_MODES.includes(input.tracking_mode) || !UOMS.includes(input.uom)) return null;
+  const optPosInt = (v: number | null | undefined) => {
+    if (v === null || v === undefined || Number.isNaN(v)) return null;
+    const n = Math.round(v);
+    return n > 0 && n <= 100_000 ? n : undefined;
+  };
+  const nonNeg = (v: number | null | undefined, fallback: number | null) => {
+    if (v === null || v === undefined || Number.isNaN(v)) return fallback;
+    return Number.isFinite(v) && v >= 0 && v < 1e9 ? Math.round(v * 1000) / 1000 : undefined;
+  };
+  const length_mm = optPosInt(input.length_mm);
+  const width_mm = optPosInt(input.width_mm);
+  const thickness_mm = optPosInt(input.thickness_mm);
+  const replacement_value_tnd = nonNeg(input.replacement_value_tnd, 0);
+  const repair_cost_tnd = nonNeg(input.repair_cost_tnd, 0);
+  const low_stock_threshold = nonNeg(input.low_stock_threshold, null);
+  const buffer_days_before = Math.round(input.buffer_days_before ?? 0);
+  const buffer_days_after = Math.round(input.buffer_days_after ?? 0);
+  if (
+    length_mm === undefined ||
+    width_mm === undefined ||
+    thickness_mm === undefined ||
+    replacement_value_tnd === undefined ||
+    replacement_value_tnd === null ||
+    repair_cost_tnd === undefined ||
+    repair_cost_tnd === null ||
+    low_stock_threshold === undefined ||
+    !Number.isFinite(buffer_days_before) ||
+    !Number.isFinite(buffer_days_after) ||
+    buffer_days_before < 0 ||
+    buffer_days_before > 30 ||
+    buffer_days_after < 0 ||
+    buffer_days_after > 30
+  ) {
+    return null;
+  }
+  const home = input.home_location_id && UUID.test(input.home_location_id) ? input.home_location_id : null;
+  const pubRef = (input.public_ref ?? "").trim().slice(0, 120) || null;
+  return {
+    name_fr,
+    name_ar: (input.name_ar ?? "").trim().slice(0, 160) || null,
+    name_en: (input.name_en ?? "").trim().slice(0, 160) || null,
+    tracking_mode: input.tracking_mode,
+    consumable: Boolean(input.consumable) || input.tracking_mode === "roll",
+    uom: input.uom,
+    length_mm,
+    width_mm,
+    thickness_mm,
+    replacement_value_tnd,
+    repair_cost_tnd,
+    home_location_id: home,
+    buffer_days_before,
+    buffer_days_after,
+    low_stock_threshold,
+    public_ref: pubRef,
+  };
+}
+
+/** Creates a catalogue item type (manager/admin under RLS), optionally receiving initial physical units. */
+export async function createItemType(
+  input: ItemTypeInput,
+  initialReceive?: { quantity: number; grade: Grade },
+): Promise<Result & { id?: string; codes?: string[]; receiveError?: ErrorKey }> {
+  if (!UUID.test(input.category_id)) return { ok: false, error: "failed" };
+  const clean = sanitizeItemType(input);
+  if (!clean) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("item_type")
+    .insert({ category_id: input.category_id, ...clean })
+    .select("id")
+    .single();
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: "duplicateRef" };
+    return fail("createItemType", error);
+  }
+  if (initialReceive && initialReceive.quantity > 0) {
+    const rec = await receive(data.id, initialReceive.quantity, initialReceive.grade);
+    if (!rec.ok) return { ok: true, id: data.id, receiveError: rec.error };
+    return { ok: true, id: data.id, codes: rec.codes };
+  }
+  return { ok: true, id: data.id };
+}
+
+/** Updates an existing catalogue item type (manager/admin under RLS; preserves category code prefix). */
+export async function updateItemType(id: string, input: Omit<ItemTypeInput, "category_id">): Promise<Result> {
+  if (!UUID.test(id)) return { ok: false, error: "failed" };
+  const clean = sanitizeItemType({ ...input, category_id: id });
+  if (!clean) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("item_type").update(clean).eq("id", id).select("id");
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: "duplicateRef" };
+    return fail("updateItemType", error);
+  }
+  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+}
+
+/** Creates a new inventory category with a unique 3-letter code prefix (manager/admin under RLS). */
+export async function createCategory(input: {
+  code_prefix: string;
+  name_fr: string;
+  name_ar?: string | null;
+  name_en?: string | null;
+  cut_margin_mm?: number;
+  kerf_mm?: number;
+}): Promise<Result & { id?: string }> {
+  const prefix = (input.code_prefix ?? "").trim().toUpperCase();
+  const name_fr = (input.name_fr ?? "").trim().slice(0, 120);
+  if (!PREFIX_RE.test(prefix) || !name_fr) return { ok: false, error: "invalidFields" };
+  const margin = Math.round(input.cut_margin_mm ?? 10);
+  const kerf = Math.round((input.kerf_mm ?? 0) * 10) / 10;
+  if (!Number.isFinite(margin) || !Number.isFinite(kerf) || margin < 0 || margin > 200 || kerf < 0 || kerf > 10) return { ok: false, error: "invalidFields" };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("item_category")
+    .insert({
+      code_prefix: prefix,
+      name_fr,
+      name_ar: (input.name_ar ?? "").trim().slice(0, 120) || null,
+      name_en: (input.name_en ?? "").trim().slice(0, 120) || null,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: "duplicatePrefix" };
+    return fail("createCategory", error);
+  }
+  if (margin !== 10 || kerf !== 0) {
+    const { error: updErr } = await supabase.from("item_category").update({ cut_margin_mm: margin, kerf_mm: kerf }).eq("id", data.id);
+    if (updErr) return fail("createCategory margin/kerf", updErr);
+  }
+  return { ok: true, id: data.id };
+}
+
+/** Updates category names and material cutting defaults without altering code_prefix (code integrity). */
+export async function updateCategory(
+  id: string,
+  input: { name_fr: string; name_ar?: string | null; name_en?: string | null; cut_margin_mm: number; kerf_mm: number },
+): Promise<Result> {
+  const name_fr = (input.name_fr ?? "").trim().slice(0, 120);
+  const margin = Math.round(input.cut_margin_mm);
+  const kerf = Math.round(input.kerf_mm * 10) / 10;
+  if (!UUID.test(id) || !name_fr || !Number.isFinite(margin) || !Number.isFinite(kerf) || margin < 0 || margin > 200 || kerf < 0 || kerf > 10) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("item_category")
+    .update({
+      name_fr,
+      name_ar: (input.name_ar ?? "").trim().slice(0, 120) || null,
+      name_en: (input.name_en ?? "").trim().slice(0, 120) || null,
+      cut_margin_mm: margin,
+      kerf_mm: kerf,
+    })
+    .eq("id", id)
+    .select("id");
+  if (error) return fail("updateCategory", error);
+  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+}
+
+/** Batch imports validated CSV item types (up to 500 rows per batch, enforced under RLS can_manage()). */
+export async function importItemTypes(
+  rows: (Omit<ItemTypeInput, "category_id" | "home_location_id"> & { category_prefix: string })[],
+): Promise<Result & { imported?: number }> {
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > 500) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { data: cats, error: catErr } = await supabase.from("item_category").select("id, code_prefix");
+  if (catErr) return fail("importItemTypes cats", catErr);
+  const byPrefix = new Map((cats ?? []).map((c) => [c.code_prefix.toUpperCase(), c.id]));
+
+  const payload = [];
+  for (const r of rows) {
+    const category_id = byPrefix.get((r.category_prefix ?? "").toUpperCase());
+    if (!category_id) return { ok: false, error: "invalidFields" };
+    const clean = sanitizeItemType({ ...r, category_id, home_location_id: null });
+    if (!clean) return { ok: false, error: "invalidFields" };
+    payload.push({ category_id, ...clean });
+  }
+  const { data, error } = await supabase.from("item_type").insert(payload).select("id");
+  if (error) {
+    if (error.code === "23505") return { ok: false, error: "duplicateRef" };
+    return fail("importItemTypes", error);
+  }
+  return { ok: true, imported: data.length };
+}
+
 /** Creates `quantity` labelled units of an item type at reception. */
 export async function receive(itemTypeId: string, quantity: number, grade: Grade): Promise<Result & { codes?: string[] }> {
   if (!UUID.test(itemTypeId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 200 || !GRADES.includes(grade)) return { ok: false, error: "failed" };
@@ -281,6 +525,32 @@ export async function receive(itemTypeId: string, quantity: number, grade: Grade
     .insert(Array.from({ length: quantity }, () => ({ item_type_id: itemTypeId, location_id: reception.id, grade })))
     .select("code");
   return error ? fail("receive", error) : { ok: true, codes: data.map((u) => u.code).sort() };
+}
+
+/** Settings › scan test run: one fresh unit of the test item type (created on first use). */
+export async function createTestUnit(): Promise<Result & { codes?: string[] }> {
+  const supabase = await createClient();
+  const { data: type } = await supabase.from("item_type").select("id").eq("public_ref", TEST_ITEM_REF).maybeSingle();
+  if (type) return receive(type.id, 1, "A");
+  const { data: category } = await supabase.from("item_category").select("id").order("code_prefix").limit(1).maybeSingle();
+  if (!category) return { ok: false, error: "failed" };
+  const made = await createItemType(
+    {
+      category_id: category.id,
+      name_fr: "TEST · Unité de test scan (QR + code-barres)",
+      name_ar: "اختبار · وحدة اختبار المسح",
+      tracking_mode: "unit",
+      consumable: false,
+      uom: "pc",
+      replacement_value_tnd: 0,
+      repair_cost_tnd: 0,
+      buffer_days_before: 0,
+      buffer_days_after: 0,
+      public_ref: TEST_ITEM_REF,
+    },
+    { quantity: 1, grade: "A" },
+  );
+  return made.ok && made.codes ? { ok: true, codes: made.codes } : { ok: false, error: made.ok ? (made.receiveError ?? "failed") : made.error };
 }
 
 /* ---------------------------------------------------------------- staff accounts (admin) */

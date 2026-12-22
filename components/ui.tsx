@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import type { Grade, Tag, Tone } from "@/lib/data";
 import type { Database } from "@/lib/supabase/database.types";
 import { AnimatedNumber } from "@/components/motion";
+import { ProductVisual } from "@/components/product-visual";
 
 export const cn = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -154,11 +155,11 @@ export function btn(variant: Variant = "primary", size: Size = "md", extra?: str
  * Text inputs and selects. The outline uses `border-control` (3:1 against white and bg) so the
  * field is visible as a field; `extra` is for width and layout only, like `btn`.
  */
-export function field(size: "md" | "lg" = "md", extra?: string) {
+export function field(size: "md" | "lg" | "search" = "md", extra?: string) {
   return cn(
     "rounded-control border border-control bg-surface text-text placeholder:text-faint transition-[border-color,box-shadow] focus:border-primary focus:outline-2 focus:outline-offset-0 focus:outline-primary disabled:bg-bg disabled:text-muted aria-[invalid=true]:border-grade-e",
     // lg is for phones and the sign-in page: 16 px text, so iOS Safari does not zoom the page on focus.
-    size === "md" ? "h-10 px-3" : "h-12 px-3.5 text-[16px]",
+    size === "md" ? "h-10 px-3" : size === "search" ? "h-10 ps-9 pe-3" : "h-12 px-3.5 text-[16px]",
     extra,
   );
 }
@@ -458,9 +459,10 @@ export function UnitCard({
   provisional?: boolean;
   className?: string;
 }) {
+  const prefix = code.match(/^CE-([A-Z]{3})-/)?.[1];
   return (
     <div className={cn("flex gap-3 rounded-mcard border border-border bg-surface p-3 text-text shadow-card", className)}>
-      <Photo className="size-[72px] shrink-0 rounded-control" />
+      <ProductVisual categoryPrefix={prefix} name={name} className="size-[72px] shrink-0 rounded-control border border-border" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-semibold" dir="auto">{name}</div>
         <div className="code text-muted">{code}</div>

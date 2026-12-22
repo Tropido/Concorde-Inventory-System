@@ -24,7 +24,7 @@
     "@supabase/supabase-js": "2.117.2",
     "barcode-detector": "3.2.5",
     "lucide-react": "^0.468.0",
-    "next": "15.5.28",
+    "next": "^15.5.29",
     "next-intl": "^4.3.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
@@ -44,5 +44,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "postcss": "^8.5.35"
   }
 }

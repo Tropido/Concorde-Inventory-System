@@ -1,0 +1,8 @@
+[package]
+name = "cutting-engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Exact geometric damage intersection validation and offcut matching for Concorde Stock"
+
+[dependencies]
