@@ -4,7 +4,7 @@ import { Link, redirect } from "@/i18n/routing";
 import { ScanFeedback } from "@/components/scanner";
 import { UnitCard } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { nameIn } from "@/lib/data";
+import { nameOf } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
 import { nextAtReception, suggestSlot, unitByCode } from "@/lib/queries";
 import { verdict } from "@/lib/scan";
@@ -35,7 +35,7 @@ export default async function ScanOk({ params, searchParams }: { params: Promise
       </div>
       <UnitCard
         className="mx-4 mt-6"
-        name={unit.item_type ? nameIn({ fr: unit.item_type.name_fr, ar: unit.item_type.name_ar ?? undefined }, locale) : unit.code}
+        name={unit.item_type ? nameOf(unit.item_type, locale) : unit.code}
         code={unit.code}
         grade={unit.grade}
         location={unit.location ? shortLoc(unit.location.code) : "—"}

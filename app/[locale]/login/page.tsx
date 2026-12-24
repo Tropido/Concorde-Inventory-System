@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { LanguageSwitch } from "@/components/shell";
 import { btn, field as fieldStyle } from "@/components/ui";
 import { DemoLogins } from "@/components/demo-logins";
+import { ForgetPages } from "@/components/offline-sync";
 import { signIn } from "@/lib/actions";
 import { demoLogins } from "@/lib/demo-logins";
 
@@ -22,6 +23,7 @@ export default async function LoginPage({
 
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-10">
+      <ForgetPages />
       <div className="w-full max-w-[380px]">
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-3">

@@ -2,7 +2,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ReceiveForm } from "@/components/admin-forms";
 import { CatalogManager, type CatalogCategory, type CatalogItem, type CatalogLocation } from "@/components/catalog-manager";
 import { Card, PageHeader } from "@/components/ui";
-import { nameIn } from "@/lib/data";
+import { nameOf, type Named } from "@/lib/data";
 import { createClient, getStaff } from "@/lib/supabase/server";
 
 export default async function CatalogPage({
@@ -23,7 +23,7 @@ export default async function CatalogPage({
     supabase
       .from("item_type")
       .select(
-        "id, category_id, name_fr, name_ar, name_en, tracking_mode, consumable, uom, length_mm, width_mm, thickness_mm, replacement_value_tnd, repair_cost_tnd, home_location_id, buffer_days_before, buffer_days_after, low_stock_threshold, public_ref, item_category(code_prefix, name_fr, name_ar), home:home_location_id(code)",
+        "id, category_id, name_fr, name_ar, name_en, tracking_mode, consumable, premium, uom, length_mm, width_mm, thickness_mm, replacement_value_tnd, repair_cost_tnd, home_location_id, buffer_days_before, buffer_days_after, low_stock_threshold, public_ref, item_category(code_prefix, name_fr, name_ar, name_en), home:home_location_id(code)",
       )
       .order("name_fr"),
     supabase.from("item_stock").select("*"),
@@ -41,11 +41,13 @@ export default async function CatalogPage({
     category_prefix: x.item_category?.code_prefix ?? "—",
     category_name_fr: x.item_category?.name_fr ?? "",
     category_name_ar: x.item_category?.name_ar ?? null,
+    category_name_en: x.item_category?.name_en ?? null,
     name_fr: x.name_fr,
     name_ar: x.name_ar,
     name_en: x.name_en,
     tracking_mode: x.tracking_mode,
     consumable: x.consumable,
+    premium: x.premium,
     uom: (x.uom === "m2" || x.uom === "m" ? x.uom : "pc") as CatalogItem["uom"],
     length_mm: x.length_mm,
     width_mm: x.width_mm,
@@ -76,7 +78,7 @@ export default async function CatalogPage({
   const locations: CatalogLocation[] = (locs ?? []).map((l) => ({ id: l.id, code: l.code, name: l.name }));
   const canManage = staff?.role === "admin" || staff?.role === "manager";
   const canWrite = staff != null && staff.role !== "viewer";
-  const name = (x: { name_fr: string; name_ar: string | null }) => nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale);
+  const name = (x: Named) => nameOf(x, locale);
   const t = await getTranslations("catalog");
 
   return (

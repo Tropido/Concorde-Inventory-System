@@ -17,3 +17,12 @@ export function available(rentable: number, bookings: Booking[], from: string, t
   const peak = Math.max(0, ...days.map((d) => overlapping.filter((b) => b.from <= d && b.to >= d).reduce((s, b) => s + b.quantity, 0)));
   return rentable - peak;
 }
+
+/**
+ * The same, for a client who only takes the best grades. `stock` counts units up to A, up to B and up
+ * to C; `upTo` is an index into it. Bookings of looser ranks can be served with lower grades, so each
+ * level only counts bookings confined to it, and the tightest level decides.
+ */
+export function availableUpTo(stock: number[], bookings: (Booking & { upTo: number })[], upTo: number, from: string, to: string) {
+  return Math.min(...stock.map((n, level) => (level < upTo ? Infinity : available(n, bookings.filter((b) => b.upTo <= level), from, to))));
+}

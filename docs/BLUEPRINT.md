@@ -75,7 +75,7 @@ Condition is a grade on a fixed scale plus any number of damage tags. "Burnt" is
 
 **Damage tags** (several per inspection): burnt, scratched, chipped, cracked, shattered, stained, torn, wobbly, dented, missing part, water damage, needs cleaning.
 
-**Rentable-by-client-type rule** is a setting, e.g. Professionnel gets A–B only, Particulier gets A–C. Final values are an open question.
+**Rentable grades depend on the client's rank** (Iron to Diamond), a table an admin edits in Settings: the lowest grade the rank accepts, and whether it may rent premium items. See the open questions for the current values.
 
 **Two-step inspection**
 
@@ -319,11 +319,11 @@ The biggest effort in Phase 1 is physical, not code: labeling thousands of piece
 
 To settle with Concorde before or during Phase 0.
 
-- [ ] **Small items:** label every drinking glass and piece of cutlery, or track them in labeled crates?
+- [x] **Small items:** a label on every piece (decided 2026-12-24).
 - [ ] **Sub-renting:** will they borrow items from other rental companies? (The `owner` field on units already allows it.)
-- [ ] **Rentable grades per client type:** which grades can go to Particulier, Particulier+ and Professionnel?
-- [ ] **Damage charge policy:** a % of replacement value, a fixed price list, or a manager's decision each time?
-- [ ] **Photos:** required only when a grade drops, or on every inspection of high-value items too?
+- [x] **Rentable grades:** decided by the client's rank, not its type (2026-12-24). Iron and Bronze: A–C; Silver: A–B; Gold: A–B and premium items; Platinum and Diamond: A and premium items. An admin edits this in Settings. The three client types stay for website prices.
+- [ ] **Damage charge policy:** for now, repair cost for a drop to D, replacement value for E, F or missing; the manager can change or waive each line. Concorde still has to confirm it.
+- [x] **Photos:** required when a grade drops or damage is reported (kept 2026-12-24).
 - [ ] **Buffer days** before and after events, per category.
 - [ ] **Initial labeling:** total number of physical pieces, who labels, and on which days.
 - [ ] **Translations:** who reviews the Arabic and English names of 1,000+ item types? (Auto-translate a draft, then review.)

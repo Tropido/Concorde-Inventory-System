@@ -1,7 +1,7 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ReviewQueue, type ReviewRow } from "@/components/review-queue";
 import { KpiTile, PageHeader } from "@/components/ui";
-import { GRADES, nameIn, num } from "@/lib/data";
+import { GRADES, num, nameOf } from "@/lib/data";
 import { day } from "@/lib/format";
 import { damageEstimate, photoUrls } from "@/lib/queries";
 import { createClient, getStaff } from "@/lib/supabase/server";
@@ -16,7 +16,7 @@ export default async function InspectionsPage({ params }: { params: Promise<{ lo
     supabase
       .from("inspection")
       .select(
-        "id, grade_before, grade_after, damage_tags, photos, note, inspector:inspector_id(full_name), event(name), unit(code, item_type(name_fr, name_ar, tracking_mode, replacement_value_tnd, repair_cost_tnd))",
+        "id, grade_before, grade_after, damage_tags, photos, note, inspector:inspector_id(full_name), event(name), unit(code, item_type(name_fr, name_ar, name_en, tracking_mode, replacement_value_tnd, repair_cost_tnd))",
       )
       .eq("review_status", "provisional")
       .limit(300),
@@ -30,7 +30,7 @@ export default async function InspectionsPage({ params }: { params: Promise<{ lo
     .map((i) => ({
       id: i.id,
       code: i.unit!.code,
-      name: nameIn({ fr: i.unit!.item_type!.name_fr, ar: i.unit!.item_type!.name_ar ?? undefined }, locale),
+      name: nameOf(i.unit!.item_type!, locale),
       from: i.grade_before,
       to: i.grade_after,
       tags: i.damage_tags,

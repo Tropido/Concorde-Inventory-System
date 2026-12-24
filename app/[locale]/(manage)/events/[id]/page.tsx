@@ -2,9 +2,12 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AlertTriangle, ChevronRight, MapPin, Phone } from "lucide-react";
 import { Link } from "@/i18n/routing";
+import { ActionForm } from "@/components/action-form";
 import { EventLines, type Line } from "@/components/event-lines";
-import { Card, PageHeader, Progress, StatusPill, Steps, btn } from "@/components/ui";
-import { EVENT_TONE, nameIn, tnd } from "@/lib/data";
+import { ClientRank } from "@/components/ranks";
+import { Card, PageHeader, Progress, StatusPill, Steps, btn, field } from "@/components/ui";
+import { reserveKit } from "@/lib/actions";
+import { EVENT_TONE, tnd, nameOf, type Named } from "@/lib/data";
 import { day } from "@/lib/format";
 import { availability } from "@/lib/queries";
 import { createClient, getStaff } from "@/lib/supabase/server";
@@ -17,23 +20,33 @@ export default async function EventPage({ params }: { params: Promise<{ locale: 
   const { locale, id } = await params;
   setRequestLocale(locale);
   const supabase = await createClient();
-  const { data: e } = await supabase.from("event").select("*, client(name, type, phone)").eq("code", id.toUpperCase()).maybeSingle();
+  const { data: e } = await supabase.from("event").select("*, client(id, name, type, phone, rank, rank_rule(max_grade, premium))").eq("code", id.toUpperCase()).maybeSingle();
   if (!e) notFound();
   const staff = await getStaff();
-  const [{ data: rows }, { data: types }, { data: picks }, { data: progress }, free] = await Promise.all([
+  const canManage = ["admin", "manager"].includes(staff?.role ?? "");
+  const rule = e.client.rank_rule;
+  const [{ data: rows }, { data: types }, { data: picks }, { data: progress }, { data: kits }, free] = await Promise.all([
     supabase.from("reservation_line").select("item_type_id, quantity").eq("event_id", e.id),
-    supabase.from("item_type").select("id, name_fr, name_ar, consumable").order("name_fr"),
+    supabase.from("item_type").select("id, name_fr, name_ar, name_en, consumable, premium").order("name_fr"),
     // shortcut: PostgREST returns at most 1,000 rows, so per-line counts cap there; move to a view for bigger events.
     supabase.from("movement").select("unit_id, unit:unit_id(item_type_id)").eq("event_id", e.id).eq("kind", "pick").limit(1000),
     supabase.from("event_progress").select("*").eq("event_id", e.id).maybeSingle(),
-    availability(supabase, e.out_date, e.return_date, e.id),
+    supabase.from("kit").select("id, name_fr, name_ar, name_en, kit_line(item_type_id, quantity)").eq("archived", false).order("name_fr"),
+    availability(supabase, e.out_date, e.return_date, rule.max_grade, e.id),
   ]);
-  const name = (x: { name_fr: string; name_ar: string | null }) => nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale);
+  const name = (x: Named) => nameOf(x, locale);
   const typeOf = new Map((types ?? []).map((x) => [x.id, x]));
+  // A premium line stays on the event when the client's rank is lowered later: it then shows as short.
+  const blocked = (typeId: string) => !rule.premium && !!typeOf.get(typeId)?.premium;
+  const freeOf = (typeId: string) => (blocked(typeId) ? 0 : (free.get(typeId) ?? 0));
   const pickedOf = (typeId: string) => new Set((picks ?? []).filter((p) => p.unit?.item_type_id === typeId).map((p) => p.unit_id)).size;
   const lines: Line[] = (rows ?? [])
-    .map((l) => ({ itemTypeId: l.item_type_id, name: typeOf.has(l.item_type_id) ? name(typeOf.get(l.item_type_id)!) : "—", quantity: l.quantity, picked: pickedOf(l.item_type_id), free: free.get(l.item_type_id)?.free ?? 0 }))
+    .map((l) => ({ itemTypeId: l.item_type_id, name: typeOf.has(l.item_type_id) ? name(typeOf.get(l.item_type_id)!) : "—", quantity: l.quantity, picked: pickedOf(l.item_type_id), free: freeOf(l.item_type_id) }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // How many whole kits still fit: the scarcest component decides, after what the event already reserves.
+  const kitFree = (k: { kit_line: { item_type_id: string; quantity: number }[] }) =>
+    Math.max(0, Math.min(...k.kit_line.map((l) => Math.floor((freeOf(l.item_type_id) - (rows?.find((r) => r.item_type_id === l.item_type_id)?.quantity ?? 0)) / l.quantity))));
+  const usableKits = (kits ?? []).filter((k) => k.kit_line.length > 0);
   const short = lines.filter((l) => l.free < l.quantity);
   const open = e.status === "reservation" || e.status === "picking";
   const step = STEP_OF[e.status];
@@ -77,9 +90,24 @@ export default async function EventPage({ params }: { params: Promise<{ locale: 
           <EventLines
             eventId={e.id}
             lines={lines}
-            editable={open && ["admin", "manager"].includes(staff?.role ?? "")}
-            types={(types ?? []).filter((x) => !x.consumable).map((x) => ({ id: x.id, name: name(x), free: free.get(x.id)?.free ?? 0 }))}
+            editable={open && canManage}
+            types={(types ?? []).filter((x) => !x.consumable).map((x) => ({ id: x.id, name: name(x), free: freeOf(x.id), premium: x.premium, blocked: blocked(x.id) }))}
           />
+
+          {open && canManage && usableKits.length > 0 && (
+            <Card title={t("kitTitle")} action={<span className="text-[12.5px] text-faint">{t("kitHint")}</span>}>
+              <ActionForm action={reserveKit} className="flex flex-wrap items-end gap-3" done={t("kitDone")}>
+                <input type="hidden" name="event" value={e.id} />
+                <label className="grid min-w-0 flex-1 basis-48 gap-1.5"><span className="label">{t("kit")}</span>
+                  <select name="kit" required className={field("md", "w-full")}>
+                    {usableKits.map((k) => <option key={k.id} value={k.id}>{name(k)} — {t("freeCount", { n: kitFree(k) })}</option>)}
+                  </select>
+                </label>
+                <label className="grid gap-1.5"><span className="label">{t("col.qty")}</span><input name="times" type="number" min={1} max={1000} defaultValue={1} required className={field("md", "w-24 tabular-nums")} /></label>
+                <button type="submit" className={btn("secondary")}>{t("kitAdd")}</button>
+              </ActionForm>
+            </Card>
+          )}
 
           <Card title={t("progressTitle")}>
             <div className="grid gap-5 md:grid-cols-3">
@@ -97,14 +125,15 @@ export default async function EventPage({ params }: { params: Promise<{ locale: 
         </div>
 
         <div className="grid min-w-0 content-start gap-4">
-          <Card title={t("client")} action={e.client && <StatusPill tone="blue">{t(`clientType.${e.client.type}`)}</StatusPill>}>
-            <div className="font-semibold">{e.client?.name}</div>
-            {e.client?.phone && (
+          <Card title={t("client")} action={<StatusPill tone="blue">{t(`clientType.${e.client.type}`)}</StatusPill>}>
+            <div className="font-semibold">{e.client.name}</div>
+            {e.client.phone && (
               <div className="mt-1 inline-flex items-center gap-1.5 text-muted">
                 <Phone className="size-3.5" aria-hidden /> <span dir="ltr">{e.client.phone}</span>
               </div>
             )}
-            <p className="mt-3 rounded-control bg-bg p-3 text-[12.5px] text-muted">{t(e.client?.type === "professionnel" ? "ruleAB" : "ruleAC")}</p>
+            <ClientRank clientId={e.client.id} rank={e.client.rank} editable={canManage} />
+            <p className="mt-3 rounded-control bg-bg p-3 text-[12.5px] text-muted">{t(`rule.${rule.max_grade as "A" | "B" | "C"}`)} {t(rule.premium ? "premiumYes" : "premiumNo")}</p>
           </Card>
 
           <Card title={t("venue")}>

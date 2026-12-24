@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { RackView, type RackSlot, type Waiting } from "@/components/rack-view";
 import { PageHeader } from "@/components/ui";
-import { GRADES, nameIn, type Grade } from "@/lib/data";
+import { GRADES, type Grade, nameOf, type Named } from "@/lib/data";
 import { day, shortLoc, time } from "@/lib/format";
 import { suggestSlot } from "@/lib/queries";
 import { verdict } from "@/lib/scan";
@@ -15,7 +15,7 @@ export default async function RacksPage({ params, searchParams }: { params: Prom
   setRequestLocale(locale);
   const { rack: rackCode = "LOC-A-R03" } = await searchParams;
   const supabase = await createClient();
-  const name = (x: { name_fr: string; name_ar: string | null } | null) => (x ? nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale) : "—");
+  const name = (x: Named | null) => (x ? nameOf(x, locale) : "—");
 
   // Two independent chains run side by side: this rack's slots and contents, and the units waiting at
   // reception with their suggested slots. Each round trip to the database is paid once, not in a row.
@@ -31,7 +31,7 @@ export default async function RacksPage({ params, searchParams }: { params: Prom
     const [{ data: units }, { data: activity }] = await Promise.all([
       supabase
         .from("unit")
-        .select("code, grade, location_id, item_type_id, item_type(name_fr, name_ar)")
+        .select("code, grade, location_id, item_type_id, item_type(name_fr, name_ar, name_en)")
         .in("location_id", slotIds)
         .not("status", "in", "(transformed,written_off)")
         .order("code"),
@@ -48,7 +48,7 @@ export default async function RacksPage({ params, searchParams }: { params: Prom
   const waitingChain = async (): Promise<Waiting[]> => {
     const { data: waitingUnits } = await supabase
       .from("unit")
-      .select("id, code, grade, grade_provisional, status, item_type_id, item_type(name_fr, name_ar), location:location_id!inner(code)")
+      .select("id, code, grade, grade_provisional, status, item_type_id, item_type(name_fr, name_ar, name_en), location:location_id!inner(code)")
       .eq("location.code", "LOC-RECEPTION")
       .order("code")
       .limit(300);

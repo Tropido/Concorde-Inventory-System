@@ -27,17 +27,21 @@ export default async function LabelsPage({
     .filter((c): c is string => !!c)
     .slice(0, 200);
   const supabase = await createClient();
-  const { data: units } = codes.length
-    ? await supabase.from("unit").select("code, item_type(name_fr)").in("code", codes).order("code")
-    : { data: [] };
+  const [{ data: ce }, { data: loc }] = codes.length
+    ? await Promise.all([
+        supabase.from("unit").select("code, item_type(name_fr)").in("code", codes).order("code"),
+        supabase.from("location").select("code, name").in("code", codes).order("code"),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const units = [...(ce ?? []).map((u) => ({ code: u.code, name: u.item_type?.name_fr ?? "" })), ...(loc ?? []).map((l) => ({ code: l.code, name: l.name ?? "" }))];
   const t = await getTranslations("labels");
   const rawCodes = codes.join(",");
 
   return (
     <>
       <div className="print:hidden">
-        <PageHeader title={t("title")} subtitle={t("subtitle", { n: units?.length ?? 0, format: t(`format.${format}`) })}>
-          {!!units?.length && (
+        <PageHeader title={t("title")} subtitle={t("subtitle", { n: units.length, format: t(`format.${format}`) })}>
+          {units.length > 0 && (
             <>
               <div className="inline-flex rounded-control border border-border bg-surface p-0.5 shadow-card" role="group" aria-label={t("formatLabel")}>
                 {FORMATS.map((f) => (
@@ -59,7 +63,7 @@ export default async function LabelsPage({
           )}
         </PageHeader>
       </div>
-      {!units?.length ? (
+      {!units.length ? (
         <EmptyState title={t("noneTitle")} hint={t("noneHint")} />
       ) : (
         <div
@@ -72,7 +76,7 @@ export default async function LabelsPage({
         >
           {units.map((u) => (
             <div key={u.code} className="break-inside-avoid">
-              <LabelPreview code={u.code} name={u.item_type?.name_fr ?? ""} format={format} />
+              <LabelPreview code={u.code} name={u.name} format={format} />
             </div>
           ))}
         </div>

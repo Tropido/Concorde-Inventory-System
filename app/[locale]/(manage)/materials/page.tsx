@@ -2,7 +2,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Scissors } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Card, EmptyState, GradeBadge, PageHeader, Progress, StatusPill, btn, cn, field as fieldStyle } from "@/components/ui";
-import { nameIn, num } from "@/lib/data";
+import { num, nameOf, type Named } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,10 +21,10 @@ export default async function MaterialsPage({
   setRequestLocale(locale);
   const q = await searchParams;
   const supabase = await createClient();
-  const name = (x: { name_fr: string; name_ar: string | null }) => nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale);
+  const name = (x: Named) => nameOf(x, locale);
 
   const [{ data: types }, { data: stock }, { data: rolls }] = await Promise.all([
-    supabase.from("item_type").select("id, name_fr, name_ar, tracking_mode, thickness_mm, item_category(id, name_fr, name_ar)").in("tracking_mode", ["material", "roll"]).order("name_fr"),
+    supabase.from("item_type").select("id, name_fr, name_ar, name_en, tracking_mode, thickness_mm, item_category(id, name_fr, name_ar, name_en)").in("tracking_mode", ["material", "roll"]).order("name_fr"),
     supabase.from("item_stock").select("item_type_id, total"),
     supabase.from("unit").select("item_type_id, remaining_length_m").not("remaining_length_m", "is", null).not("status", "in", "(transformed,written_off)").limit(1000),
   ]);
@@ -37,7 +37,7 @@ export default async function MaterialsPage({
 
   let pieces = supabase
     .from("unit")
-    .select("code, grade, length_mm, width_mm, thickness_mm, is_offcut, location:location_id(code), item_type!inner(name_fr, name_ar, category_id, tracking_mode)")
+    .select("code, grade, length_mm, width_mm, thickness_mm, is_offcut, location:location_id(code), item_type!inner(name_fr, name_ar, name_en, category_id, tracking_mode)")
     .eq("status", "available")
     .eq("grade_provisional", false)
     .lte("grade", "C")

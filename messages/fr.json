@@ -5,7 +5,7 @@
     "gunConnected": "Pistolet connecté",
     "search": "Rechercher un code, un article, un emplacement",
     "language": "Changer de langue",
-    "notifications": "Notifications",
+    "notifications": "{n, plural, =0 {Aucune exception à régler} one {# exception à régler} other {# exceptions à régler}}",
     "back": "Retour",
     "scan": "Scanner",
     "signOut": "Se déconnecter",
@@ -16,7 +16,18 @@
       "worker": "Ouvrier",
       "viewer": "Lecture seule"
     },
-    "stepDone": "terminé"
+    "stepDone": "terminé",
+    "rank": {
+      "iron": "Fer",
+      "bronze": "Bronze",
+      "silver": "Argent",
+      "gold": "Or",
+      "platinum": "Platine",
+      "diamond": "Diamant"
+    },
+    "syncing": "{count, plural, one {Envoi en cours — # scan en attente} other {Envoi en cours — # scans en attente}}",
+    "syncRefused": "{count, plural, one {# scan refusé, transmis au chef d’équipe.} other {# scans refusés, transmis au chef d’équipe.}}",
+    "understood": "Compris"
   },
   "grade": {
     "A": "Excellent",
@@ -56,10 +67,10 @@
     "inspections": "Inspections",
     "repairs": "Réparations",
     "exceptions": "Exceptions",
-    "soon": "Bientôt",
     "workerApp": "Application ouvrier",
     "designSystem": "Système de design",
-    "catalog": "Catalogue"
+    "catalog": "Catalogue",
+    "locations": "Emplacements"
   },
   "zones": {
     "A": "Chaises",
@@ -227,7 +238,8 @@
     "planLegend": "Hachuré : dommage et marge · pointillé : chute · rouge : déchet",
     "planBy": "Découpée le {date} par {name}",
     "illustrativePreview": "Aperçu illustratif",
-    "printLabel": "Imprimer l’étiquette"
+    "printLabel": "Imprimer l’étiquette",
+    "sendService": "Envoyer en service"
   },
   "materials": {
     "title": "Matières et chutes",
@@ -269,7 +281,8 @@
       "venue": "Lieu",
       "city": "Ville",
       "deposit": "Caution (TND)",
-      "depositReceived": "Caution reçue"
+      "depositReceived": "Caution reçue",
+      "rank": "Rang (nouveau client)"
     },
     "kindOf": {
       "wedding": "Mariage",
@@ -350,8 +363,6 @@
       "returned": "Retourné"
     },
     "client": "Client",
-    "ruleAB": "Professionnel : seules les notes A et B peuvent sortir.",
-    "ruleAC": "Ce client peut louer les notes A à C.",
     "venue": "Lieu et dates",
     "bufferNote": "Les jours tampon de chaque article (préparation, nettoyage) élargissent ces dates dans le calcul de disponibilité.",
     "deposit": "Caution",
@@ -360,7 +371,21 @@
     "amount": "Montant",
     "received": "Reçue le",
     "deducted": "Déduit",
-    "refunded": "Remboursé"
+    "refunded": "Remboursé",
+    "rank": "Rang du client",
+    "rule": {
+      "A": "Ce rang ne reçoit que la note A.",
+      "B": "Ce rang reçoit les notes A et B.",
+      "C": "Ce rang reçoit les notes A à C."
+    },
+    "premiumYes": "Articles premium autorisés.",
+    "premiumNo": "Articles premium non autorisés.",
+    "premiumBlocked": "premium, rang insuffisant",
+    "kitTitle": "Ajouter un kit",
+    "kitHint": "Les quantités s’ajoutent aux lignes",
+    "kit": "Kit",
+    "kitAdd": "Ajouter",
+    "kitDone": "Kit ajouté à la réservation."
   },
   "review": {
     "title": "Inspections à valider",
@@ -446,7 +471,11 @@
       "putAwaySub": "{n, plural, =0 {Rien en réception} other {# unités en réception}}",
       "cutTitle": "Découpe",
       "cutSub": "Découper une pièce de matière",
-      "desktop": "Ouvrir la version bureau"
+      "desktop": "Ouvrir la version bureau",
+      "consumeTitle": "Consommables",
+      "consumeSub": "Sortir des mètres d’un rouleau",
+      "countTitle": "Inventaire",
+      "countSub": "Compter un emplacement"
     },
     "scan": {
       "title": "Scanner",
@@ -521,7 +550,9 @@
         "decoderFailed": "Le lecteur de QR n’a pas pu se charger",
         "switch": "Changer de caméra",
         "debug": "Diagnostic caméra"
-      }
+      },
+      "queued": "Enregistré sur le téléphone, envoyé dès le retour du réseau.",
+      "heldHint": "scannez maintenant l’emplacement"
     },
     "pick": {
       "title": "Liste de préparation",
@@ -558,7 +589,8 @@
       "left": "{n} à inspecter",
       "saving": "Enregistrement…",
       "emptyTitle": "Rien à inspecter",
-      "emptyHint": "Toutes les unités retournées sont inspectées."
+      "emptyHint": "Toutes les unités retournées sont inspectées.",
+      "savedQueued": "Enregistrée sur le téléphone, envoyée dès le retour du réseau."
     },
     "cut": {
       "title": "Assistant de découpe",
@@ -645,6 +677,39 @@
       "planAlt": "Plan de découpe à l’échelle",
       "rect": "Rectangle {n}",
       "dims": "{l} × {w} mm"
+    },
+    "count": {
+      "title": "Inventaire",
+      "titleUnits": "Compter {slot}",
+      "aimSlot": "Scannez l’étiquette de l’emplacement",
+      "aimUnits": "Scannez chaque unité présente",
+      "slotFirst": "Scannez d’abord l’étiquette de l’emplacement.",
+      "finishFirst": "Terminez d’abord le comptage de {slot}.",
+      "counted": "Unités comptées",
+      "removeCode": "Retirer {code}",
+      "finish": "Terminer le comptage",
+      "finishEmpty": "L’emplacement est vide",
+      "cancel": "Annuler",
+      "clean": "Tout est à sa place",
+      "differences": "Écarts trouvés",
+      "summary": "{found} comptées, {expected} attendues",
+      "missing": "Pas trouvées, signalées au chef d’équipe",
+      "moved": "Trouvées ici, emplacement corrigé",
+      "refused": "Non enregistrées",
+      "nextSlot": "Emplacement suivant"
+    },
+    "consume": {
+      "title": "Consommables",
+      "notRoll": "Ce code n’est pas un rouleau utilisable",
+      "askTitle": "Scannez un rouleau",
+      "askHint": "Moquette, tissu, film : tout ce qui se compte en mètres.",
+      "left": "{m} m restants",
+      "done": "Sortie enregistrée.",
+      "metres": "Mètres sortis",
+      "event": "Pour quel événement ?",
+      "noEvent": "Aucun, usage interne",
+      "save": "Enregistrer",
+      "scan": "Scanner un rouleau"
     }
   },
   "ds": {
@@ -662,7 +727,7 @@
     "rentable": {
       "A": "Oui, tous clients",
       "B": "Oui, tous clients",
-      "C": "Selon le type de client",
+      "C": "Selon le rang du client",
       "D": "Non, réparer d’abord",
       "E": "Non, transformer ou réformer",
       "F": "Non, réformer"
@@ -802,7 +867,13 @@
     "badPlan": "Plan de découpe refusé : rechargez la page et recommencez.",
     "invalidFields": "Vérifiez les champs obligatoires et les valeurs numériques.",
     "duplicateRef": "Cette référence publique existe déjà dans le catalogue.",
-    "duplicatePrefix": "Ce préfixe de 3 lettres est déjà utilisé par une catégorie."
+    "duplicatePrefix": "Ce préfixe de 3 lettres est déjà utilisé par une catégorie.",
+    "rankGrade": "Cette note ne convient pas au rang du client : prenez une unité mieux notée.",
+    "rankPremium": "Article premium : le rang de ce client ne le permet pas.",
+    "stale": "Cette unité a bougé après ce scan.",
+    "inService": "Cette unité est en réparation ou en nettoyage.",
+    "countMissing": "Unité absente au comptage.",
+    "emptyKit": "Ce kit ne contient aucun article."
   },
   "catalog": {
     "title": "Catalogue",
@@ -917,7 +988,8 @@
       "bufferBefore": "Tampon avant (j)",
       "bufferAfter": "Tampon après (j)",
       "initialReceive": "Réceptionner du stock physique immédiatement",
-      "initialReceiveHint": "Créer un article ne crée pas d’unités physiques. Cochez cette option pour créer et étiqueter le stock initial en Réception."
+      "initialReceiveHint": "Créer un article ne crée pas d’unités physiques. Cochez cette option pour créer et étiqueter le stock initial en Réception.",
+      "premium": "Article premium (réservé aux rangs autorisés)"
     },
     "col": {
       "item": "Article",
@@ -940,7 +1012,8 @@
     "grade": "Note",
     "receive": "Réceptionner",
     "received": "{n, plural, one {# unité créée : {first}} other {# unités créées : {first} à {last}}}",
-    "printLabels": "Imprimer les étiquettes"
+    "printLabels": "Imprimer les étiquettes",
+    "premium": "Premium"
   },
   "settings": {
     "title": "Paramètres",
@@ -1032,6 +1105,21 @@
       "unitLabel": "Unité de test",
       "slotLabel": "Emplacement de test {n}",
       "history": "Historique de {code}"
+    },
+    "ranks": {
+      "title": "Rangs des clients",
+      "col": {
+        "rank": "Rang",
+        "maxGrade": "Notes acceptées",
+        "premium": "Articles premium"
+      },
+      "upTo": {
+        "A": "A seulement",
+        "B": "A et B",
+        "C": "A à C"
+      },
+      "allowed": "Autorisés",
+      "refused": "Refusés"
     }
   },
   "labels": {
@@ -1046,5 +1134,102 @@
     "print": "Imprimer",
     "noneTitle": "Aucune étiquette",
     "noneHint": "Ouvrez cette page depuis une réception, une fiche unité ou une découpe."
+  },
+  "exceptions": {
+    "title": "Exceptions",
+    "subtitle": "Ce que le chef d’équipe doit régler",
+    "openTitle": "À régler",
+    "lateTitle": "Retours en retard",
+    "missingTitle": "Unités manquantes",
+    "noneTitle": "Rien à régler",
+    "noneHint": "Les scans refusés après coup et les écarts d’inventaire arrivent ici.",
+    "lateNone": "Aucune unité en retard.",
+    "missingNone": "Aucune unité manquante.",
+    "count": "Comptage",
+    "confirmMissing": "Déclarer {code} manquante ?",
+    "confirmWriteOff": "Réformer {code} ? Elle sort du stock définitivement.",
+    "declareMissing": "Déclarer manquante",
+    "writeOff": "Réformer",
+    "resolve": "Réglé",
+    "due": "retour prévu le {date}"
+  },
+  "repairs": {
+    "title": "Réparations et nettoyage",
+    "subtitle": "Ce qui attend, ce qui est parti, et chez qui",
+    "ordersTitle": "Ordres de service",
+    "noOrders": "Aucun ordre de service",
+    "noOrdersHint": "Choisissez des unités à envoyer en réparation ou en nettoyage.",
+    "kind": {
+      "repair": "Réparation",
+      "cleaning": "Nettoyage"
+    },
+    "workshop": "Notre atelier",
+    "closed": "Terminé",
+    "overdue": "En retard",
+    "open": "En cours",
+    "sent": "envoyé le {date}",
+    "expectedOn": "retour prévu le {date}",
+    "estimated": "estimé à {cost}",
+    "gradeAfter": "Note de {code} au retour",
+    "back": "Revenue",
+    "costSaved": "Coût enregistré.",
+    "actualCost": "Coût réel (TND)",
+    "save": "Enregistrer",
+    "waitingTitle": "À envoyer ({n})",
+    "orderOpened": "Ordre de service créé.",
+    "waitingNone": "Aucune unité notée D ou E, ni à nettoyer.",
+    "more": "Autres codes",
+    "type": "Type",
+    "where": "Où",
+    "expected": "Retour prévu",
+    "estimate": "Coût estimé (TND)",
+    "reason": "Motif",
+    "send": "Créer l’ordre",
+    "providersTitle": "Prestataires",
+    "service": {
+      "repair": "Réparation",
+      "cleaning": "Nettoyage",
+      "both": "Réparation et nettoyage"
+    },
+    "name": "Nom",
+    "phone": "Téléphone",
+    "address": "Adresse",
+    "addProvider": "Ajouter le prestataire"
+  },
+  "kits": {
+    "title": "Kits",
+    "subtitle": "Des ensembles réservés en une fois",
+    "newTitle": "Nouveau kit",
+    "nameFr": "Nom (français)",
+    "nameAr": "Nom (arabe)",
+    "example": "Table ronde 10 personnes",
+    "create": "Créer",
+    "noneTitle": "Aucun kit",
+    "noneHint": "Un kit regroupe des articles, par exemple une table et ses 10 chaises.",
+    "confirmArchive": "Archiver le kit {name} ?",
+    "archive": "Archiver",
+    "quantityOf": "Quantité de {name}",
+    "save": "Enregistrer",
+    "empty": "Ce kit est vide : ajoutez un article.",
+    "addItem": "Ajouter un article",
+    "quantity": "Quantité",
+    "add": "Ajouter",
+    "zeroHint": "Quantité 0 : l’article est retiré du kit."
+  },
+  "locations": {
+    "title": "Emplacements",
+    "subtitle": "Racks, capacités et étiquettes",
+    "slots": "{n, plural, one {# emplacement} other {# emplacements}}",
+    "view": "Voir le rack",
+    "print": "Imprimer les étiquettes",
+    "capacityOf": "Capacité de {code}",
+    "save": "Enregistrer",
+    "added": "Rack ajouté.",
+    "f": {
+      "levels": "Niveaux",
+      "slots": "Places par niveau",
+      "capacity": "Unités par place"
+    },
+    "addRack": "Ajouter un rack"
   }
 }

@@ -20,7 +20,7 @@ export function EventLines({
 }: {
   eventId: string;
   lines: Line[];
-  types: { id: string; name: string; free: number }[];
+  types: { id: string; name: string; free: number; premium: boolean; blocked: boolean }[];
   editable: boolean;
 }) {
   const t = useTranslations("event");
@@ -109,7 +109,7 @@ export function EventLines({
             <span className="label">{t("addItem")}</span>
             <select value={type} onChange={(ev) => setType(ev.target.value)} required className={`${field} w-full`}>
               <option value="">{t("chooseItem")}</option>
-              {offered.map((x) => <option key={x.id} value={x.id}>{x.name} — {t("freeCount", { n: x.free })}</option>)}
+              {offered.map((x) => <option key={x.id} value={x.id} disabled={x.blocked}>{x.premium && "★ "}{x.name} — {x.blocked ? t("premiumBlocked") : t("freeCount", { n: x.free })}</option>)}
             </select>
           </label>
           <label className="grid gap-1.5">

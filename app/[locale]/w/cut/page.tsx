@@ -4,7 +4,7 @@ import { Link } from "@/i18n/routing";
 import { CutWizard } from "@/components/cut-wizard";
 import { btn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { nameIn } from "@/lib/data";
+import { nameOf, type Named } from "@/lib/data";
 import { extractCode } from "@/lib/scan";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,12 +17,12 @@ export default async function CutPage({ params, searchParams }: { params: Promis
   const t = await getTranslations("worker.cut");
   const e = await getTranslations("errors");
   const supabase = await createClient();
-  const name = (x: { name_fr: string; name_ar: string | null }) => nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale);
+  const name = (x: Named) => nameOf(x, locale);
 
   const { data: u } = code
     ? await supabase
         .from("unit")
-        .select("code, grade, grade_provisional, status, length_mm, width_mm, thickness_mm, item_type(id, name_fr, name_ar, category_id, tracking_mode, length_mm, width_mm, thickness_mm, item_category(cut_margin_mm, kerf_mm))")
+        .select("code, grade, grade_provisional, status, length_mm, width_mm, thickness_mm, item_type(id, name_fr, name_ar, name_en, category_id, tracking_mode, length_mm, width_mm, thickness_mm, item_category(cut_margin_mm, kerf_mm))")
         .eq("code", code)
         .maybeSingle()
     : { data: null };
@@ -33,7 +33,7 @@ export default async function CutPage({ params, searchParams }: { params: Promis
   const problem = !raw ? null : !u || !type ? "unknownUnit" : type.tracking_mode !== "material" || !L || !W ? "notMaterial" : u.grade_provisional ? "provisional" : !["available", "in_inspection"].includes(u.status) ? "notAvailable" : null;
 
   if (u && type && L && W && !problem) {
-    const { data: types } = await supabase.from("item_type").select("id, name_fr, name_ar, length_mm, width_mm").eq("category_id", type.category_id).eq("tracking_mode", "material").order("name_fr");
+    const { data: types } = await supabase.from("item_type").select("id, name_fr, name_ar, name_en, length_mm, width_mm").eq("category_id", type.category_id).eq("tracking_mode", "material").order("name_fr");
     return (
       <CutWizard
         key={u.code}

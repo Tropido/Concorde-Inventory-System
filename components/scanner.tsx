@@ -1,16 +1,17 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useReducer, useRef, useState, useTransition } from "react";
+import { useEffect, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
 import { AlertTriangle, Bug, Camera, CameraOff, Check, Flashlight, Keyboard, LoaderCircle, Lock, MapPin, RefreshCw, ScanBarcode, ShieldAlert, SwitchCamera } from "lucide-react";
 import { useRouter } from "@/i18n/routing";
 import { btn, cn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { move, type ScanSource } from "@/lib/actions";
+import type { ScanSource } from "@/lib/actions";
 import { aimCrop, cameraReducer, gunKeys, isIOS, isLive, isRepeat, videoConstraints, type CameraState } from "@/lib/camera";
 import { loadDecoder, type Decoder } from "@/lib/decoder";
 import { feedback, unlockAudio } from "@/lib/feedback";
 import { shortLoc } from "@/lib/format";
+import { record } from "@/lib/offline";
 import { codeFromKeys, extractCode, isLocationCode } from "@/lib/scan";
 import { DEFAULT_SCANNER_PREFS, loadScannerPrefs } from "@/lib/scanner-prefs";
 
@@ -30,7 +31,12 @@ export function Scanner({
   done,
   mode,
   forward,
+  collect,
+  children,
 }: {
+  /** The parent keeps the codes (cycle count): returns a refusal to show, or null when the code is accepted. */
+  collect?: { title: string; hint: string; onCode: (code: string) => string | null };
+  children?: ReactNode;
   /** Another screen asked for a unit: the scanned code opens `href?code=…` (cut wizard). */
   forward?: { href: string; title: string; back: string };
   target?: { code: string; name: string; suggested: string | null };
@@ -78,6 +84,9 @@ export function Scanner({
   // One UUID per put-away attempt: resending after a dropped connection cannot move the unit twice.
   const moveId = useRef<string | null>(null);
   const [last, setLast] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false); // the last scan waits on the phone
+  // The unit whose slot is scanned next. Without a signal it is chosen here, with no page change.
+  const [held, setHeld] = useState(target?.code ?? null);
   const seen = useRef({ code: "", at: 0 });
   const prefsRef = useRef(DEFAULT_SCANNER_PREFS);
   const [hidCount, setHidCount] = useState(0);
@@ -114,7 +123,12 @@ export function Scanner({
     }
     seen.current = { code, at: now };
     setError(null);
-    if (forward) {
+    if (collect) {
+      const refusal = collect.onCode(code);
+      signal(!refusal);
+      setError(refusal);
+      if (!refusal) setText("");
+    } else if (forward) {
       if (isLocationCode(code)) {
         signal(false);
         setError(t("scanUnitFirst"));
@@ -126,30 +140,42 @@ export function Scanner({
     } else if (!isLocationCode(code) && mode) {
       busy.current = true;
       startTransition(async () => {
-        const r = await move(crypto.randomUUID(), code, mode.kind, { event: mode.event, source });
+        const r = await record({ id: crypto.randomUUID(), action: "move", unit: code, kind: mode.kind, event: mode.event, source });
         signal(r.ok);
         if (r.ok) {
           setLast(code);
+          setQueued(r.queued);
           setText("");
-          router.refresh();
+          if (!r.queued) router.refresh(); // offline it would reload the page
         } else setError(`${code} · ${e(r.error)}`);
         busy.current = false;
       });
+    } else if (!isLocationCode(code) && !navigator.onLine) {
+      signal(true);
+      setHeld(code);
+      setText("");
     } else if (!isLocationCode(code)) {
       busy.current = true;
       router.push(`/w/scan/ok?code=${code}`);
-    } else if (!target) {
+    } else if (!held) {
       signal(false);
       setError(t("scanUnitFirst"));
     } else {
       busy.current = true;
       moveId.current ??= crypto.randomUUID();
       startTransition(async () => {
-        const r = await move(moveId.current!, target.code, "put_away", { slot: code, source });
+        const r = await record({ id: moveId.current!, action: "move", unit: held, kind: "put_away", slot: code, source });
         signal(r.ok);
-        if (r.ok) {
+        if (r.ok && r.queued) {
           moveId.current = null;
-          router.replace(`/w/scan?done=${target.code}&slot=${code}`);
+          setLast(`${held} → ${shortLoc(code)}`);
+          setQueued(true);
+          setHeld(null);
+          setText("");
+          busy.current = false;
+        } else if (r.ok) {
+          moveId.current = null;
+          router.replace(`/w/scan?done=${held}&slot=${code}`);
         } else {
           setError(e(r.error));
           busy.current = false;
@@ -165,6 +191,9 @@ export function Scanner({
     const on = process.env.NODE_ENV === "development" || new URLSearchParams(location.search).get("debug") === "1";
     debugRef.current = on;
     setDebug(on);
+    // The service worker sends an unfinished put-away here when its page cannot be loaded.
+    const hold = extractCode(new URLSearchParams(location.search).get("hold") ?? "", "qwerty");
+    if (hold && !isLocationCode(hold)) setHeld(hold);
     const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
     setPlatform({ ios: isIOS(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), standalone });
     noteRef.current({ secure: String(isSecureContext), standalone: String(standalone), ua: navigator.userAgent });
@@ -400,7 +429,7 @@ export function Scanner({
 
   return (
     <div className="flex min-h-full flex-1 flex-col bg-[#0e1512] text-white">
-      <MobileHeader title={forward?.title ?? mode?.title ?? (target ? t("titleSlot") : t("title"))} dark back={forward?.back ?? mode?.back ?? (target ? `/w/scan/ok?code=${target.code}` : "/w")} />
+      <MobileHeader title={collect?.title ?? forward?.title ?? mode?.title ?? (held ? t("titleSlot") : t("title"))} dark back={forward?.back ?? mode?.back ?? (target ? `/w/scan/ok?code=${target.code}` : "/w")} />
 
       {hidCount > 0 && (
         <div className="mx-4 mb-2 flex items-center justify-center gap-1.5 rounded-full bg-grade-a/20 px-3 py-1 text-[12px] font-semibold text-grade-a-bg">
@@ -409,7 +438,12 @@ export function Scanner({
         </div>
       )}
 
-      {target && (
+      {held && held !== target?.code && (
+        <div className="mx-4 mb-3 rounded-mcard bg-white/10 p-3.5 font-semibold">
+          <span className="code">{held}</span> · {t("heldHint")}
+        </div>
+      )}
+      {target && held === target.code && (
         <div className="mx-4 mb-3 rounded-mcard bg-white/10 p-3.5">
           <div className="text-[13px] text-white/70" dir="auto">
             <span className="code text-white">{target.code}</span> · {target.name}
@@ -448,7 +482,7 @@ export function Scanner({
               ) : pending ? (
                 t("saving")
               ) : (
-                (mode?.hint ?? (target ? t("aimSlot") : t("aim")))
+                (collect?.hint ?? mode?.hint ?? (held ? t("aimSlot") : t("aim")))
               )}
             </span>
           </>
@@ -471,7 +505,7 @@ export function Scanner({
           </div>
         )}
       </div>
-      {cam !== "on" && <p className="mx-4 mt-2 text-center text-[13px] text-white/65">{mode ? t("cameraOffUnit") : target ? t("cameraOffSlot") : t("cameraOff")}</p>}
+      {cam !== "on" && <p className="mx-4 mt-2 text-center text-[13px] text-white/65">{mode ? t("cameraOffUnit") : held ? t("cameraOffSlot") : t("cameraOff")}</p>}
 
       {error && (
         <p role="alert" className="mx-4 mt-3 flex items-start gap-2 rounded-control bg-grade-e-fg p-3 font-semibold">
@@ -507,7 +541,7 @@ export function Scanner({
             autoFocus
             value={text}
             onChange={(ev) => setText(ev.target.value)}
-            placeholder={target ? "A-R03-L2-S4" : "CE-CHR-000412"}
+            placeholder={held ? "A-R03-L2-S4" : "CE-CHR-000412"}
             aria-label={t("type")}
             dir="ltr"
             autoCapitalize="characters"
@@ -527,14 +561,16 @@ export function Scanner({
           <div className="flex items-center gap-3 rounded-mcard bg-white/8 p-3">
             <span className="grid size-10 place-items-center rounded-full bg-grade-a text-white"><Check className="size-5" aria-hidden /></span>
             <div className="min-w-0 flex-1 font-semibold">
-              {last ? <span className="code">{last}</span> : done && t.rich("done", { unit: done.unit, slot: shortLoc(done.slot), code: (c) => <span className="code">{c}</span> })}
+              {last ? <><span className="code" dir="ltr">{last}</span>{queued && <span className="block text-[12.5px] font-normal text-white/70">{t("queued")}</span>}</> : done && t.rich("done", { unit: done.unit, slot: shortLoc(done.slot), code: (c) => <span className="code">{c}</span> })}
             </div>
           </div>
         </div>
       )}
 
+      {children}
+
       {debug && (
-        <details className={cn("mx-4 mb-4 rounded-control bg-white/8 p-3 text-[11px] text-white/80", !(done || last) && "mt-auto")}>
+        <details className={cn("mx-4 mb-4 rounded-control bg-white/8 p-3 text-[11px] text-white/80", !(done || last || children) && "mt-auto")}>
           <summary className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold"><Bug className="size-4" aria-hidden /> {t("camera.debug")}</summary>
           <dl dir="ltr" className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono break-all">
             {Object.entries({ state: cam, decoder: decoderState, ios: String(platform.ios), ...info }).map(([k, v]) => (

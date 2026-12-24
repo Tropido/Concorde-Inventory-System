@@ -1,6 +1,6 @@
 // Dates as dd/mm/yyyy with Western digits in every language, in the warehouse's time zone.
 const TZ = "Africa/Tunis";
-const tag = (locale: string) => (locale === "ar" ? "ar-TN-u-nu-latn" : "fr-FR");
+const tag = (locale: string) => (locale === "ar" ? "ar-TN-u-nu-latn" : locale === "en" ? "en-GB" : "fr-FR");
 
 export function day(d: Date | string, locale: string, weekday = false) {
   const s = new Intl.DateTimeFormat(tag(locale), {

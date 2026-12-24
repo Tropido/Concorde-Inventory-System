@@ -131,7 +131,7 @@ export function UsersAdmin({ users, me, isAdmin }: { users: StaffRow[]; me: stri
             <select name="role" defaultValue="worker" className={field("md", "w-full")}>{ROLES.map((r) => <option key={r} value={r}>{c(`role.${r}`)}</option>)}</select>
           </label>
           <label className="grid gap-1.5"><span className="label">{t("col.language")}</span>
-            <select name="language" className={field("md", "w-full")}><option value="fr">Français</option><option value="ar">العربية</option></select>
+            <select name="language" className={field("md", "w-full")}><option value="fr">Français</option><option value="ar">العربية</option><option value="en">English</option></select>
           </label>
           {/* Top-aligned row (the password rule adds a line): the button lines up with the inputs, below their labels. */}
           <button type="submit" disabled={pending} aria-busy={pending} className={btn("primary", "md", "md:mt-[22px]")}><Busy on={pending} />{t("add")}</button>

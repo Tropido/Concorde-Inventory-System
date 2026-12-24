@@ -4,13 +4,14 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { CutPlan } from "@/components/cut-plan";
 import { LabelPreview } from "@/components/label-preview";
+import { RemoveUnit } from "@/components/remove-unit";
 import { ProductVisual } from "@/components/product-visual";
 import { buildPlan, rectOf, type Cut, type Damage, type PlanRect, type Sheet } from "@/lib/cut";
-import { Card, DamageChip, EmptyState, FamilyNode, GradeBadge, PageHeader, Photo, StatusPill, TimelineItem, type MoveKind } from "@/components/ui";
-import { nameIn, num, tnd, type Tone } from "@/lib/data";
+import { Card, DamageChip, EmptyState, FamilyNode, GradeBadge, PageHeader, Photo, StatusPill, TimelineItem, btn, type MoveKind } from "@/components/ui";
+import { num, tnd, type Tone, nameOf } from "@/lib/data";
 import { day, shortLoc, time } from "@/lib/format";
 import { photoUrls } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getStaff } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 
 type Status = Database["public"]["Enums"]["unit_status"];
@@ -39,7 +40,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
   const supabase = await createClient();
   const { data: u } = await supabase
     .from("unit")
-    .select("*, item_type(*, item_category(code_prefix, name_fr, name_ar), home:home_location_id(code)), location:location_id(code, name)")
+    .select("*, item_type(*, item_category(code_prefix, name_fr, name_ar, name_en), home:home_location_id(code)), location:location_id(code, name)")
     .eq("code", decodeURIComponent(code).toUpperCase())
     .maybeSingle();
   if (!u || !u.item_type) notFound();
@@ -56,7 +57,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
       .select("id, created_at, grade_before, grade_after, grade_reviewed, damage_tags, photos, review_status, note, inspector:inspector_id(full_name)")
       .eq("unit_id", u.id)
       .order("created_at", { ascending: false }),
-    supabase.from("unit").select("id, code, grade, status, parent_unit_id, length_mm, width_mm, item_type(name_fr, name_ar)").or(relatives).order("code"),
+    supabase.from("unit").select("id, code, grade, status, parent_unit_id, length_mm, width_mm, item_type(name_fr, name_ar, name_en)").or(relatives).order("code"),
     // Cut plans: the one this piece was cut with, and its parent's (where this piece came from).
     supabase
       .from("transformation")
@@ -83,9 +84,12 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
       }),
   );
 
+  const canLead = ["admin", "manager", "team_lead"].includes((await getStaff())?.role ?? "");
+  const inHouse = u.status === "available" || u.status === "in_inspection";
+
   const type = u.item_type;
-  const name = nameIn({ fr: type.name_fr, ar: type.name_ar ?? undefined }, locale);
-  const category = type.item_category ? nameIn({ fr: type.item_category.name_fr, ar: type.item_category.name_ar ?? undefined }, locale) : "";
+  const name = nameOf(type, locale);
+  const category = type.item_category ? nameOf(type.item_category, locale) : "";
   const dims = (x: { length_mm: number | null; width_mm: number | null }) => (x.length_mm && x.width_mm ? `${x.length_mm} × ${x.width_mm}` : "—");
   const L = u.length_mm ?? type.length_mm;
   const W = u.width_mm ?? type.width_mm;
@@ -113,7 +117,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
   const parent = family?.find((f) => f.id === u.parent_unit_id);
   const siblings = family?.filter((f) => f.parent_unit_id === u.parent_unit_id && u.parent_unit_id) ?? [];
   const children = family?.filter((f) => f.parent_unit_id === u.id) ?? [];
-  const famName = (f: NonNullable<typeof family>[number]) => (f.item_type ? nameIn({ fr: f.item_type.name_fr, ar: f.item_type.name_ar ?? undefined }, locale) : f.code);
+  const famName = (f: NonNullable<typeof family>[number]) => (f.item_type ? nameOf(f.item_type, locale) : f.code);
   const damages = (inspections ?? []).filter((i) => i.grade_after > i.grade_before || i.damage_tags.length > 0);
   const lastPhotos = inspections?.find((i) => i.photos.length > 0);
   const signedInspectionPhotos = await photoUrls(supabase, (lastPhotos?.photos ?? []).slice(0, 2));
@@ -134,7 +138,11 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
           </span>
         }
         subtitle={name}
-      />
+      >
+        {canLead && inHouse && <Link href={`/repairs?unit=${u.code}`} className={btn("secondary", "sm")}>{t("sendService")}</Link>}
+        {canLead && (inHouse || u.status === "picked" || u.status === "on_event") && <RemoveUnit code={u.code} to="missing" />}
+        {canLead && (inHouse || u.status === "missing") && <RemoveUnit code={u.code} to="write_off" />}
+      </PageHeader>
 
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="grid content-start gap-4 xl:col-span-2">

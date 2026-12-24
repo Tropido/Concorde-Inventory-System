@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { EventReport, type Charge } from "@/components/event-report";
 import { KpiTile, PageHeader, StatusPill } from "@/components/ui";
-import { EVENT_TONE, nameIn, num } from "@/lib/data";
+import { EVENT_TONE, num, nameOf, type Named } from "@/lib/data";
 import { day } from "@/lib/format";
 import { damageEstimate } from "@/lib/queries";
 import { createClient, getStaff } from "@/lib/supabase/server";
@@ -16,7 +16,7 @@ export default async function ReportPage({ params }: { params: Promise<{ locale:
   const { data: e } = await supabase.from("event").select("*").eq("code", id.toUpperCase()).maybeSingle();
   if (!e) notFound();
   const staff = await getStaff();
-  const TYPE = "item_type(name_fr, name_ar, replacement_value_tnd, repair_cost_tnd)";
+  const TYPE = "item_type(name_fr, name_ar, name_en, replacement_value_tnd, repair_cost_tnd)";
   // shortcut: at most 1,000 dispatched units per event are read (PostgREST page size); paginate beyond that.
   const [{ data: out }, { data: inspections }, { data: decisions }, { data: consumed }] = await Promise.all([
     supabase.from("movement").select(`unit_id, grade, unit:unit_id(code, status, event_id, ${TYPE})`).eq("event_id", e.id).eq("kind", "dispatch").limit(1000),
@@ -24,26 +24,29 @@ export default async function ReportPage({ params }: { params: Promise<{ locale:
     supabase.from("damage_record").select("unit_id, charged_tnd, waived").eq("event_id", e.id),
     supabase.from("movement").select(`quantity, unit:unit_id(${TYPE})`).eq("event_id", e.id).eq("kind", "consume"),
   ]);
-  const name = (x: { name_fr: string; name_ar: string | null }) => nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale);
+  const name = (x: Named) => nameOf(x, locale);
   const lastInspection = new Map((inspections ?? []).map((i) => [i.unit_id, i])); // ordered by time, so the last one wins
   const decision = new Map((decisions ?? []).map((d) => [d.unit_id, d.waived ? null : d.charged_tnd]));
   const units = [...new Map((out ?? []).filter((m) => m.unit?.item_type).map((m) => [m.unit_id, m])).values()];
+
+  // A unit keeps its event until it comes back, also once declared missing or written off.
+  const lost = (m: (typeof units)[number]) => m.unit!.event_id === e.id && ["on_event", "missing", "written_off"].includes(m.unit!.status);
 
   const damages: Charge[] = [];
   const missing: Charge[] = [];
   for (const m of units) {
     const base = { unitId: m.unit_id, code: m.unit!.code, name: name(m.unit!.item_type!), charged: decision.get(m.unit_id) };
     const i = lastInspection.get(m.unit_id);
-    if (m.unit!.event_id === e.id && m.unit!.status === "on_event") {
-      // Still out: it only counts as missing once returns have started.
-      if (e.status === "returned" || e.status === "closed") missing.push({ ...base, estimated: m.unit!.item_type!.replacement_value_tnd });
+    if (lost(m)) {
+      // Still out: it only counts as missing once declared so, or once returns have started.
+      if (m.unit!.status !== "on_event" || e.status === "returned" || e.status === "closed") missing.push({ ...base, estimated: m.unit!.item_type!.replacement_value_tnd });
     } else if (i && i.review_status !== "rejected") {
       const final = i.grade_reviewed ?? i.grade_after;
       const from = m.grade ?? i.grade_before; // the dispatch snapshot
       if (final > from) damages.push({ ...base, from, to: final, tags: i.damage_tags, provisional: i.review_status === "provisional", estimated: damageEstimate(final, m.unit!.item_type!) });
     }
   }
-  const returned = units.filter((m) => !(m.unit!.event_id === e.id && m.unit!.status === "on_event")).length;
+  const returned = units.filter((m) => !lost(m)).length;
   const t = await getTranslations("report");
   const ev = await getTranslations("event");
 

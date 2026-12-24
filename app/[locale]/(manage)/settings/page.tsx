@@ -2,6 +2,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { History } from "lucide-react";
 import { UsersAdmin } from "@/components/admin-forms";
 import { LabelPreview } from "@/components/label-preview";
+import { RankRules } from "@/components/ranks";
 import { NewTestUnit, ScannerSettings } from "@/components/scanner-settings";
 import { Card, PageHeader, btn } from "@/components/ui";
 import { Link } from "@/i18n/routing";
@@ -13,8 +14,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   setRequestLocale(locale);
   const supabase = await createClient();
   const staff = (await getStaff())!;
-  const [{ data: users }, run] = await Promise.all([
+  const [{ data: users }, { data: rules }, run] = await Promise.all([
     supabase.from("app_user").select("id, full_name, role, active, language").order("full_name"),
+    supabase.from("rank_rule").select("rank, max_grade, premium").order("rank"),
     testRun(supabase),
   ]);
   const t = await getTranslations("settings");
@@ -24,6 +26,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
       <Card title={t("usersTitle")} action={staff.role !== "admin" && <span className="text-[12.5px] text-faint">{t("adminOnly")}</span>} pad={false}>
         <UsersAdmin me={staff.id} isAdmin={staff.role === "admin"} users={(users ?? []).map((u) => ({ id: u.id, name: u.full_name, role: u.role, active: u.active, language: u.language }))} />
+      </Card>
+      <Card title={t("ranks.title")} action={staff.role !== "admin" && <span className="text-[12.5px] text-faint">{t("adminOnly")}</span>} pad={false}>
+        <RankRules rules={rules ?? []} isAdmin={staff.role === "admin"} />
       </Card>
       <ScannerSettings />
       <Card title={t("testRun.title")}>

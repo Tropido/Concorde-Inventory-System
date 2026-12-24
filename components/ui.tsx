@@ -359,13 +359,13 @@ export function Avatar({ name, className }: { name: string; className?: string }
 
 /* ---------- Worker banners and chips ---------- */
 
-export function OfflineBanner({ count }: { count: number }) {
+export function OfflineBanner({ count, online = false }: { count: number; online?: boolean }) {
   const t = useTranslations("common");
   return (
     <div className="flex items-start gap-3 rounded-mcard border border-grade-c/40 bg-grade-c-bg px-4 py-3 text-grade-c-fg">
       <WifiOff className="mt-0.5 size-5 shrink-0" aria-hidden />
       <div>
-        <div className="font-semibold">{t("offline", { count })}</div>
+        <div className="font-semibold">{t(online ? "syncing" : "offline", { count })}</div>
         <div className="flex items-start gap-1.5 text-[12.5px] leading-[18px] opacity-85">
           <RefreshCw className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {t("autoSync")}
         </div>

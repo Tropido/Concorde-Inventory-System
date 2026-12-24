@@ -108,12 +108,18 @@ async function session(role, viewport = { width: 1440, height: 900 }) {
   const sampleBars = await page.locator('svg[aria-label="CE-CHR-000412"], svg[aria-label="LOC-A-R03-L2-S4"]').count();
   check("SCN-1", "Settings renders Code 128 hardware test strip", sampleBars === 2, `samples=${sampleBars}`);
 
-  // Simulate AZERTY-garbled HID input from YHD-1100LB
-  await page.fill('input[placeholder*="CE-CHR-000412"]', "CE)CHR)ààà'&é");
-  await page.click('button:has-text("Tester")');
+  // Simulate AZERTY-garbled HID input from YHD-1100LB. The HTML shows before React listens to it, so
+  // text typed at once is not seen: type it again until the bench answers.
+  const ready = Date.now();
+  do {
+    await page.fill('input[placeholder*="CE-CHR-000412"]', "");
+    await page.fill('input[placeholder*="CE-CHR-000412"]', "CE)CHR)ààà'&é");
+    await page.click('button:has-text("Tester")');
+    await page.waitForTimeout(100);
+  } while (Date.now() - ready < 5000 && !(await page.locator(':text("AZERTY corrigé")').count()));
   const resolved = (await page.locator(':text("CE-CHR-000412")').count()) > 0;
   const azertyPill = (await page.locator(':text("AZERTY corrigé")').count()) > 0;
-  check("SCN-2", "Scanner test bench decodes AZERTY HID burst to CE-CHR-000412", resolved && azertyPill);
+  check("SCN-2", "Scanner test bench decodes AZERTY HID burst to CE-CHR-000412", resolved && azertyPill, `${Date.now() - ready} ms`);
 
   // Mobile 390px overflow checks on catalog & settings
   await page.setViewportSize({ width: 390, height: 844 });

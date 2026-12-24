@@ -38,7 +38,7 @@ import {
   type TrackingMode,
   type Uom,
 } from "@/lib/catalog-csv";
-import { GRADES, nameIn, num, tnd, type Grade } from "@/lib/data";
+import { GRADES, nameOf, num, tnd, type Grade, type Named } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
 import { DEFAULT_SCANNER_PREFS, loadScannerPrefs } from "@/lib/scanner-prefs";
 
@@ -58,11 +58,13 @@ export type CatalogItem = {
   category_prefix: string;
   category_name_fr: string;
   category_name_ar: string | null;
+  category_name_en: string | null;
   name_fr: string;
   name_ar: string | null;
   name_en: string | null;
   tracking_mode: TrackingMode;
   consumable: boolean;
+  premium: boolean;
   uom: Uom;
   length_mm: number | null;
   width_mm: number | null;
@@ -127,8 +129,8 @@ export function CatalogManager({
   const [receiveTarget, setReceiveTarget] = useState<CatalogItem | null>(null);
   const [banner, setBanner] = useState<{ ok: boolean; text: string; codes?: string[] } | null>(null);
 
-  const labelOf = (x: { name_fr: string; name_ar: string | null }) =>
-    nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale);
+  const labelOf = (x: Named) =>
+    nameOf(x, locale);
 
   // Close active modal on Escape.
   useEffect(() => {
@@ -209,6 +211,7 @@ export function CatalogManager({
         name_en: x.name_en,
         tracking_mode: x.tracking_mode,
         consumable: x.consumable,
+        premium: x.premium,
         uom: x.uom,
         length_mm: x.length_mm,
         width_mm: x.width_mm,
@@ -424,6 +427,7 @@ export function CatalogManager({
                   <StatusPill tone={x.consumable ? "amber" : "neutral"} className="absolute end-2.5 top-2.5">
                     {t(`mode.${x.tracking_mode}`)}
                   </StatusPill>
+                  {x.premium && <StatusPill tone="blue" className="absolute bottom-2.5 start-2.5">{t("premium")}</StatusPill>}
                 </div>
 
                 <div className="flex flex-1 flex-col gap-2.5 p-4">
@@ -528,6 +532,7 @@ export function CatalogManager({
                             {labelOf(x)}
                           </div>
                           <div className="flex flex-wrap gap-x-2 text-[11.5px] text-faint">
+                            {x.premium && <span className="font-semibold text-info-fg">{t("premium")}</span>}
                             {x.public_ref && <span className="code">{x.public_ref}</span>}
                             {dimsText(x) && <span dir="ltr">{dimsText(x)}</span>}
                           </div>
@@ -536,7 +541,7 @@ export function CatalogManager({
                     </td>
                     <td className="px-4 py-2.5 text-muted">
                       <span className="code">{x.category_prefix}</span> ·{" "}
-                      {nameIn({ fr: x.category_name_fr, ar: x.category_name_ar ?? undefined }, locale)}
+                      {nameOf({ name_fr: x.category_name_fr, name_ar: x.category_name_ar, name_en: x.category_name_en }, locale)}
                     </td>
                     <td className="px-4 py-2.5 text-muted">{t(`mode.${x.tracking_mode}`)}</td>
                     <td className="px-4 py-2.5 text-end tabular-nums">{num(x.total)}</td>
@@ -682,6 +687,7 @@ function ProductModal({
   const [trackingMode, setTrackingMode] = useState<TrackingMode>(item?.tracking_mode ?? "unit");
   const [uom, setUom] = useState<Uom>(item?.uom ?? "pc");
   const [consumable, setConsumable] = useState(item?.consumable ?? false);
+  const [premium, setPremium] = useState(item?.premium ?? false);
   const [lengthMm, setLengthMm] = useState(item?.length_mm != null ? String(item.length_mm) : "");
   const [widthMm, setWidthMm] = useState(item?.width_mm != null ? String(item.width_mm) : "");
   const [thicknessMm, setThicknessMm] = useState(item?.thickness_mm != null ? String(item.thickness_mm) : "");
@@ -715,6 +721,7 @@ function ProductModal({
       name_en: nameEn || null,
       tracking_mode: trackingMode,
       consumable,
+      premium,
       uom,
       length_mm: toOptNum(lengthMm),
       width_mm: toOptNum(widthMm),
@@ -797,7 +804,7 @@ function ProductModal({
             >
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code_prefix} · {nameIn({ fr: c.name_fr, ar: c.name_ar ?? undefined }, locale)}
+                  {c.code_prefix} · {nameOf(c, locale)}
                 </option>
               ))}
             </select>
@@ -829,6 +836,10 @@ function ProductModal({
         <label className="inline-flex items-center gap-2 text-[13px] font-medium">
           <input type="checkbox" checked={consumable} onChange={(ev) => setConsumable(ev.target.checked)} className="size-4 accent-primary" />
           <span>{t("form.consumable")}</span>
+        </label>
+        <label className="ms-6 inline-flex items-center gap-2 text-[13px] font-medium">
+          <input type="checkbox" checked={premium} onChange={(ev) => setPremium(ev.target.checked)} className="size-4 accent-primary" />
+          <span>{t("form.premium")}</span>
         </label>
 
         {/* Dimensions & Financial */}

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { GRADES, PASSWORD_MIN, TAGS, TEST_ITEM_REF, type Grade, type Tag } from "@/lib/data";
+import { GRADES, PASSWORD_MIN, RANKS, TAGS, TEST_ITEM_REF, type Grade, type Rank, type Tag } from "@/lib/data";
 import { unitByCode } from "@/lib/queries";
 import { extractCode, isLocationCode, verdict } from "@/lib/scan";
 import type { Database } from "@/lib/supabase/database.types";
@@ -15,7 +15,7 @@ type Enums = Database["public"]["Enums"];
 type Json = Database["public"]["Tables"]["transformation"]["Row"]["plan"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const locales = ["fr", "ar"];
+const locales = ["fr", "ar", "en"];
 const localeOf = (v: FormDataEntryValue | null) => (locales.includes(String(v)) ? String(v) : "fr");
 // Same-site paths only, so ?next= cannot send people elsewhere.
 const safeNext = (v: FormDataEntryValue | null, locale: string) => {
@@ -74,13 +74,16 @@ export async function lookupCode(raw: string) {
     code: u.code,
     grade: u.grade,
     provisional: u.grade_provisional,
-    name: u.item_type ? { fr: u.item_type.name_fr, ar: u.item_type.name_ar ?? undefined } : null,
+    name: u.item_type,
     location: u.location?.code ?? null,
     verdict: verdict(u),
   };
 }
 
 /* ---------------------------------------------------------------- movements */
+
+// When the scan was made: `age` ms ago for one that waited on the phone (at most 60 days).
+const madeAt = (age = 0) => new Date(Date.now() - (age > 0 ? Math.min(age, 60 * 86_400_000) : 0)).toISOString();
 
 // The input that made a scan, stored in movement.device_id (the unit history shows it).
 const SCAN_SOURCES = ["camera-qr", "camera-code128", "gun", "typed"] as const;
@@ -97,7 +100,7 @@ export async function move(
   id: string,
   unitCode: string,
   kind: "put_away" | "pick" | "dispatch" | "return" | "workshop",
-  opts: { slot?: string; event?: string; source?: ScanSource } = {},
+  opts: { slot?: string; event?: string; source?: ScanSource; age?: number } = {},
 ): Promise<Result> {
   if (!UUID.test(id)) return { ok: false, error: "failed" };
   const supabase = await createClient();
@@ -115,7 +118,7 @@ export async function move(
     kind: kind === "workshop" ? "move" : kind,
     to_location_id: to.id,
     event_id: kind === "pick" ? event!.id : null,
-    client_time: new Date().toISOString(),
+    client_time: madeAt(opts.age),
     device_id: SCAN_SOURCES.find((s) => s === opts.source) ?? null,
   });
   return !error || error.code === "23505" ? { ok: true } : fail("move", error);
@@ -134,7 +137,7 @@ export async function putAwayMany(moves: { id: string; unit: string }[], slot: s
 
 /* ---------------------------------------------------------------- inspections */
 
-/** Fields: id (client UUID), unit (code), grade, tags…, note, photos… (JPEG files compressed on the phone). */
+/** Fields: id (client UUID), unit (code), grade, tags…, note, age (ms since it was made), photos… (JPEG files compressed on the phone). */
 export async function inspect(form: FormData): Promise<Result> {
   const id = text(form, "id");
   const grade = text(form, "grade") as Grade;
@@ -161,7 +164,7 @@ export async function inspect(form: FormData): Promise<Result> {
     damage_tags: tags,
     photos: paths,
     note: text(form, "note").slice(0, 1000) || null,
-    client_time: new Date().toISOString(),
+    client_time: madeAt(Number(form.get("age"))),
   });
   return !error || error.code === "23505" ? { ok: true } : fail("inspect", error);
 }
@@ -190,7 +193,7 @@ export async function createEvent(form: FormData) {
 
   let { data: client } = await supabase.from("client").select("id").eq("name", clientName).limit(1).maybeSingle();
   if (!client) {
-    const created = await supabase.from("client").insert({ name: clientName, type, phone: text(form, "phone") || null }).select("id").single();
+    const created = await supabase.from("client").insert({ name: clientName, type, rank: RANKS.find((r) => r === text(form, "rank")), phone: text(form, "phone") || null }).select("id").single();
     if (created.error) {
       console.error("createEvent client", created.error);
       redirect(back);
@@ -234,6 +237,23 @@ export async function setLine(eventId: string, itemTypeId: string, quantity: num
       ? await line.update({ quantity }).eq("id", existing.id)
       : await line.delete().eq("id", existing.id);
   return error ? fail("setLine", error) : { ok: true };
+}
+
+export async function setClientRank(clientId: string, rank: Rank): Promise<Result> {
+  if (!UUID.test(clientId) || !RANKS.includes(rank)) return { ok: false, error: "failed" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("client").update({ rank }).eq("id", clientId).select("id");
+  if (error) return fail("setClientRank", error);
+  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+}
+
+/** Settings: the lowest grade a rank accepts and whether it may book premium items (admin under RLS). */
+export async function setRankRule(rank: Rank, maxGrade: Grade, premium: boolean): Promise<Result> {
+  if (!RANKS.includes(rank) || !["A", "B", "C"].includes(maxGrade)) return { ok: false, error: "failed" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("rank_rule").update({ max_grade: maxGrade, premium: Boolean(premium) }).eq("rank", rank).select("rank");
+  if (error) return fail("setRankRule", error);
+  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
 }
 
 /** The manager's charge for one damaged or missing unit; null waives it. */
@@ -312,6 +332,7 @@ export type ItemTypeInput = {
   name_en?: string | null;
   tracking_mode: Enums["tracking_mode"];
   consumable: boolean;
+  premium?: boolean;
   uom: "pc" | "m2" | "m";
   length_mm?: number | null;
   width_mm?: number | null;
@@ -371,6 +392,7 @@ function sanitizeItemType(input: ItemTypeInput) {
     name_en: (input.name_en ?? "").trim().slice(0, 160) || null,
     tracking_mode: input.tracking_mode,
     consumable: Boolean(input.consumable) || input.tracking_mode === "roll",
+    premium: Boolean(input.premium),
     uom: input.uom,
     length_mm,
     width_mm,
@@ -593,4 +615,205 @@ export async function setUser(id: string, role: Enums["app_role"], active: boole
   const { data, error } = await supabase.from("app_user").update({ role, active }).eq("id", id).select("id");
   if (error) return fail("setUser", error);
   return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+}
+
+/* ---------------------------------------------------------------- exceptions, missing units, write-offs (team lead) */
+
+const uuid = (form: FormData, key: string) => (UUID.test(text(form, key)) ? text(form, key) : null);
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** An empty field is null; anything else must be a number in range, or the form is refused (undefined). */
+const numberIn = (form: FormData, key: string, min: number, max: number) => {
+  const raw = text(form, key).replace(",", ".");
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
+};
+
+export async function resolveException(form: FormData): Promise<Result> {
+  const id = uuid(form, "exception");
+  const staff = await getStaff();
+  if (!id || !staff) return { ok: false, error: "failed" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("scan_exception").update({ resolved_at: new Date().toISOString(), resolved_by: staff.id }).eq("id", id).select("id");
+  if (error) return fail("resolveException", error);
+  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+}
+
+/** Declares a unit missing, or takes it out of the stock for good. Fields: id, unit (code), to (missing | write_off), note. */
+export async function removeUnit(form: FormData): Promise<Result> {
+  const id = uuid(form, "id");
+  const missing = text(form, "to") === "missing";
+  if (!id || (!missing && text(form, "to") !== "write_off")) return { ok: false, error: "failed" };
+  const supabase = await createClient();
+  const code = text(form, "unit").toUpperCase();
+  const [{ data: unit }, { data: to }, staff] = await Promise.all([
+    supabase.from("unit").select("id").eq("code", code).maybeSingle(),
+    supabase.from("location").select("id").eq("code", missing ? "LOC-MISSING" : "LOC-WRITTENOFF").single(),
+    getStaff(),
+  ]);
+  if (!unit) return { ok: false, error: "unknownUnit" };
+  const { error } = await supabase
+    .from("movement")
+    .insert({ id, unit_id: unit.id, kind: missing ? "count_adjust" : "write_off", to_location_id: to!.id, note: text(form, "note").slice(0, 500) || null });
+  if (error && error.code !== "23505") return fail("removeUnit", error);
+  // "Not found in its slot" is settled by either answer.
+  const { error: open } = await supabase
+    .from("scan_exception")
+    .update({ resolved_at: new Date().toISOString(), resolved_by: staff!.id })
+    .eq("unit_code", code)
+    .eq("reason", "countMissing")
+    .is("resolved_at", null);
+  return open ? fail("removeUnit exceptions", open) : { ok: true };
+}
+
+/* ---------------------------------------------------------------- repairs and cleaning (team lead) */
+
+export async function addProvider(form: FormData): Promise<Result> {
+  const name = text(form, "name").slice(0, 120);
+  const service = ["repair", "cleaning", "both"].find((s) => s === text(form, "service"));
+  if (!name || !service) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  // The database gives the provider its own location; the placeholder id is replaced there.
+  const { error } = await supabase
+    .from("provider")
+    .insert({ name, service, phone: text(form, "phone").slice(0, 40) || null, address: text(form, "address").slice(0, 200) || null } as Database["public"]["Tables"]["provider"]["Insert"]);
+  return error ? fail("addProvider", error) : { ok: true };
+}
+
+/** Fields: id, kind, provider (empty: our workshop), unit… (codes), more (codes typed or scanned), expected, estimate, reason. */
+export async function openServiceOrder(form: FormData): Promise<Result> {
+  const id = uuid(form, "id");
+  const kind = ["repair", "cleaning"].find((k) => k === text(form, "kind"));
+  const estimate = numberIn(form, "estimate", 0, 1e7);
+  const expected = text(form, "expected");
+  const typed = text(form, "more").split(/[\s,;]+/).filter(Boolean).map((x) => extractCode(x, "qwerty") ?? x);
+  const units = [...new Set([...form.getAll("unit").map(String), ...typed])];
+  if (!id || !kind || estimate === undefined || (expected && !DATE.test(expected)) || !units.length || units.length > 200) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("open_service_order", {
+    p_id: id,
+    p_kind: kind,
+    p_units: units,
+    // The generated types do not know these arguments accept null.
+    p_provider: uuid(form, "provider") as string,
+    p_expected: (expected || null) as string,
+    p_estimate: estimate as number,
+    p_reason: (text(form, "reason").slice(0, 500) || null) as string,
+  });
+  return !error || error.code === "23505" ? { ok: true } : fail("openServiceOrder", error);
+}
+
+export async function returnServiceUnit(form: FormData): Promise<Result> {
+  const order = uuid(form, "order");
+  const unit = uuid(form, "unit");
+  const grade = GRADES.find((g) => g === text(form, "grade"));
+  if (!order || !unit || !grade) return { ok: false, error: "failed" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("return_service_unit", { p_order: order, p_unit: unit, p_grade: grade });
+  return error ? fail("returnServiceUnit", error) : { ok: true };
+}
+
+export async function setServiceCost(form: FormData): Promise<Result> {
+  const order = uuid(form, "order");
+  const cost = numberIn(form, "cost", 0, 1e7);
+  if (!order || cost === undefined) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("service_order").update({ actual_cost_tnd: cost }).eq("id", order).select("id");
+  if (error) return fail("setServiceCost", error);
+  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+}
+
+/* ---------------------------------------------------------------- kits (manager) */
+
+export async function addKit(form: FormData): Promise<Result> {
+  const name_fr = text(form, "name_fr").slice(0, 160);
+  if (!name_fr) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { error } = await supabase.from("kit").insert({ name_fr, name_ar: text(form, "name_ar").slice(0, 160) || null });
+  return error ? fail("addKit", error) : { ok: true };
+}
+
+/** Sets the quantity of one item type in a kit; 0 removes it. */
+export async function setKitLine(form: FormData): Promise<Result> {
+  const kit_id = uuid(form, "kit");
+  const item_type_id = uuid(form, "item");
+  const quantity = numberIn(form, "quantity", 0, 5000);
+  if (!kit_id || !item_type_id || quantity == null || !Number.isInteger(quantity)) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const line = supabase.from("kit_line");
+  const { data: existing } = await line.select("id").eq("kit_id", kit_id).eq("item_type_id", item_type_id).maybeSingle();
+  if (!existing && !quantity) return { ok: true };
+  const { error } = !existing
+    ? await line.insert({ kit_id, item_type_id, quantity })
+    : quantity
+      ? await line.update({ quantity }).eq("id", existing.id)
+      : await line.delete().eq("id", existing.id);
+  return error ? fail("setKitLine", error) : { ok: true };
+}
+
+export async function archiveKit(form: FormData): Promise<Result> {
+  const id = uuid(form, "kit");
+  if (!id) return { ok: false, error: "failed" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("kit").update({ archived: true }).eq("id", id).select("id");
+  if (error) return fail("archiveKit", error);
+  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+}
+
+export async function reserveKit(form: FormData): Promise<Result> {
+  const event = uuid(form, "event");
+  const kit = uuid(form, "kit");
+  const times = numberIn(form, "times", 1, 1000);
+  if (!event || !kit || !times || !Number.isInteger(times)) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reserve_kit", { p_event: event, p_kit: kit, p_times: times });
+  return error ? fail("reserveKit", error) : { ok: true };
+}
+
+/* ---------------------------------------------------------------- locations (manager) */
+
+export async function addRack(form: FormData): Promise<Result> {
+  const zone = uuid(form, "zone");
+  const [levels, slots, capacity] = [numberIn(form, "levels", 1, 10), numberIn(form, "slots", 1, 20), numberIn(form, "capacity", 1, 10_000)];
+  if (!zone || ![levels, slots, capacity].every(Number.isInteger)) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("add_rack", { p_zone: zone, p_levels: levels!, p_slots: slots!, p_capacity: capacity! });
+  return error ? fail("addRack", error) : { ok: true };
+}
+
+export async function setCapacity(form: FormData): Promise<Result> {
+  const id = uuid(form, "location");
+  const capacity = numberIn(form, "capacity", 1, 10_000);
+  if (!id || !Number.isInteger(capacity)) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("location").update({ capacity }).eq("id", id).select("id");
+  if (error) return fail("setCapacity", error);
+  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+}
+
+/* ---------------------------------------------------------------- counts and consumables (worker) */
+
+export type CountResult = { expected: number; missing: string[]; moved: string[]; refused: { code: string; reason: ErrorKey }[] };
+
+export async function countSlot(id: string, slot: string, codes: string[]): Promise<Result & { count?: CountResult }> {
+  if (!UUID.test(id) || !Array.isArray(codes) || codes.length > 500) return { ok: false, error: "failed" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("count_slot", { p_id: id, p_slot: slot, p_codes: codes.map(String) });
+  return error ? fail("countSlot", error) : { ok: true, count: data as unknown as CountResult };
+}
+
+/** Metres taken from a roll, for an event or for the warehouse. Fields: id, unit (code), metres, event (code, may be empty). */
+export async function consume(form: FormData): Promise<Result> {
+  const id = uuid(form, "id");
+  const metres = numberIn(form, "metres", 0.01, 100_000);
+  if (!id || !metres) return { ok: false, error: "invalidFields" };
+  const supabase = await createClient();
+  const [{ data: unit }, { data: event }] = await Promise.all([
+    supabase.from("unit").select("id").eq("code", text(form, "unit")).maybeSingle(),
+    supabase.from("event").select("id").eq("code", text(form, "event")).maybeSingle(),
+  ]);
+  if (!unit) return { ok: false, error: "unknownUnit" };
+  if (text(form, "event") && !event) return { ok: false, error: "eventClosed" };
+  const { error } = await supabase.from("movement").insert({ id, unit_id: unit.id, kind: "consume", quantity: metres, event_id: event?.id ?? null });
+  return !error || error.code === "23505" ? { ok: true } : fail("consume", error);
 }

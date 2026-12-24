@@ -19,9 +19,16 @@ export const TAGS: Tag[] = [
   "torn", "wobbly", "dented", "missing_part", "water_damage", "needs_cleaning",
 ];
 
+/** Client ranks, lowest first. What each may rent is in the rank_rule table (Settings). */
+export const RANKS = ["iron", "bronze", "silver", "gold", "platinum", "diamond"] as const;
+export type Rank = (typeof RANKS)[number];
+
 /** Item type names are stored per language; French is the fallback. */
 export type Name = { fr: string; ar?: string };
 export const nameIn = (n: Name, locale: string) => (locale === "ar" && n.ar) || n.fr;
+/** The name of a database row in the page's language, French when it has none. */
+export type Named = { name_fr: string; name_ar: string | null; name_en: string | null };
+export const nameOf = (x: Named, locale: string) => (locale === "ar" && x.name_ar) || (locale === "en" && x.name_en) || x.name_fr;
 
 export const ITEMS = {
   napoleon: { fr: "Chaise Napoléon dorée", ar: "كرسي نابليون ذهبي" },

@@ -3,7 +3,7 @@ import { Check, ChevronRight, MapPin, ScanLine, Truck } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { EmptyState, Progress, StatusPill, btn, cn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { nameIn } from "@/lib/data";
+import { nameOf } from "@/lib/data";
 import { day, shortLoc } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,14 +50,14 @@ export default async function PickPage({ params, searchParams }: { params: Promi
     );
   }
 
-  const { data: e } = await supabase.from("event").select("id, code, name, city, out_date, status").eq("code", code.toUpperCase()).maybeSingle();
+  const { data: e } = await supabase.from("event").select("id, code, name, city, out_date, status, client(rank_rule(max_grade))").eq("code", code.toUpperCase()).maybeSingle();
   if (!e) return <><MobileHeader title={t("title")} back="/w/pick" /><div className="flex-1 pt-10"><EmptyState title={t("noneTitle")} hint={t("noneHint")} /></div></>;
-  const { data: lines } = await supabase.from("reservation_line").select("item_type_id, quantity, item_type(name_fr, name_ar, home:home_location_id(code))").eq("event_id", e.id);
+  const { data: lines } = await supabase.from("reservation_line").select("item_type_id, quantity, item_type(name_fr, name_ar, name_en, home:home_location_id(code))").eq("event_id", e.id);
   const typeIds = (lines ?? []).map((l) => l.item_type_id);
   const [{ data: picked }, { data: stock }] = await Promise.all([
     supabase.from("unit").select("item_type_id, status").eq("event_id", e.id).limit(1000),
-    // Where the pickable units of each line sit right now (grade A–C, confirmed).
-    supabase.from("unit").select("item_type_id, location:location_id(code)").in("item_type_id", typeIds).eq("status", "available").eq("grade_provisional", false).lte("grade", "C").limit(1000),
+    // Where the pickable units of each line sit right now (confirmed, in a grade the client's rank accepts).
+    supabase.from("unit").select("item_type_id, location:location_id(code)").in("item_type_id", typeIds).eq("status", "available").eq("grade_provisional", false).lte("grade", e.client.rank_rule.max_grade).limit(1000),
   ]);
   const where = (typeId: string, home?: string | null) => {
     const counts = new Map<string, number>();
@@ -67,7 +67,7 @@ export default async function PickPage({ params, searchParams }: { params: Promi
   const rows = (lines ?? [])
     .map((l) => ({
       id: l.item_type_id,
-      name: l.item_type ? nameIn({ fr: l.item_type.name_fr, ar: l.item_type.name_ar ?? undefined }, locale) : "—",
+      name: l.item_type ? nameOf(l.item_type, locale) : "—",
       slot: where(l.item_type_id, l.item_type?.home?.code),
       done: (picked ?? []).filter((u) => u.item_type_id === l.item_type_id).length,
       total: l.quantity,

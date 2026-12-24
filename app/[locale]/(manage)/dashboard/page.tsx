@@ -2,7 +2,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ArrowDownLeft, ArrowUpRight, ChevronRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Card, EmptyState, GradeBadge, KpiTile, PageHeader, Progress, StatusPill, btn } from "@/components/ui";
-import { EVENT_TONE, nameIn, num } from "@/lib/data";
+import { EVENT_TONE, num, nameOf, type Named } from "@/lib/data";
 import { day } from "@/lib/format";
 import { mapData } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -21,11 +21,11 @@ export default async function Dashboard({ params }: { params: Promise<{ locale: 
     supabase.from("unit").select("id", count).in("status", ["in_inspection", "in_service"]),
     supabase.from("event").select("id, code, name, city, out_date, return_date, status").not("status", "in", "(closed,cancelled)").order("out_date").limit(6),
     supabase.from("event_progress").select("*").limit(1000),
-    supabase.from("inspection").select("id, grade_before, grade_after, unit(code, item_type(name_fr, name_ar))", { count: "exact" }).eq("review_status", "provisional").order("created_at", { ascending: false }).limit(3),
-    supabase.from("unit").select("code, remaining_length_m, item_type(name_fr, name_ar, low_stock_threshold)").not("remaining_length_m", "is", null).not("status", "in", "(transformed,written_off)").order("remaining_length_m").limit(50),
+    supabase.from("inspection").select("id, grade_before, grade_after, unit(code, item_type(name_fr, name_ar, name_en))", { count: "exact" }).eq("review_status", "provisional").order("created_at", { ascending: false }).limit(3),
+    supabase.from("unit").select("code, remaining_length_m, item_type(name_fr, name_ar, name_en, low_stock_threshold)").not("remaining_length_m", "is", null).not("status", "in", "(transformed,written_off)").order("remaining_length_m").limit(50),
     supabase.from("damage_record").select("charged_tnd").gte("decided_at", monthStart).limit(1000),
   ]);
-  const name = (x: { name_fr: string; name_ar: string | null } | null | undefined) => (x ? nameIn({ fr: x.name_fr, ar: x.name_ar ?? undefined }, locale) : "—");
+  const name = (x: Named | null | undefined) => (x ? nameOf(x, locale) : "—");
   const prog = new Map((progress ?? []).map((p) => [p.event_id, p]));
   const total = (stock ?? []).reduce((s, x) => s + (x.total ?? 0), 0);
   const out = (stock ?? []).reduce((s, x) => s + (x.out_now ?? 0), 0);

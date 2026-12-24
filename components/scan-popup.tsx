@@ -7,7 +7,7 @@ import { Link, usePathname } from "@/i18n/routing";
 import { btn, UnitCard } from "@/components/ui";
 import { lookupCode } from "@/lib/actions";
 import { gunKeys } from "@/lib/camera";
-import { nameIn } from "@/lib/data";
+import { nameOf } from "@/lib/data";
 import { feedback } from "@/lib/feedback";
 import { shortLoc } from "@/lib/format";
 import { codeFromKeys, extractCode } from "@/lib/scan";
@@ -131,7 +131,7 @@ export function ScanPopup() {
             unit && (
               <>
                 <UnitCard
-                  name={unit.name ? nameIn(unit.name, locale) : unit.code}
+                  name={unit.name ? nameOf(unit.name, locale) : unit.code}
                   code={unit.code}
                   grade={unit.grade}
                   provisional={unit.provisional}

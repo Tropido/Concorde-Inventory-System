@@ -3,7 +3,7 @@ import { Link } from "@/i18n/routing";
 import { InspectionForm } from "@/components/inspection-form";
 import { EmptyState, btn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { nameIn } from "@/lib/data";
+import { nameOf } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
 import { unitByCode, unitById } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -38,7 +38,7 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
       key={unit.code}
       unit={{
         code: unit.code,
-        name: unit.item_type ? nameIn({ fr: unit.item_type.name_fr, ar: unit.item_type.name_ar ?? undefined }, locale) : unit.code,
+        name: unit.item_type ? nameOf(unit.item_type, locale) : unit.code,
         grade: unit.grade,
         location: unit.location ? shortLoc(unit.location.code) : "—",
       }}

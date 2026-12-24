@@ -1,12 +1,12 @@
 import "server-only";
 import type { MapData } from "@/components/floor-map";
-import { addDays, available } from "@/lib/availability";
-import { TEST_ITEM_REF } from "@/lib/data";
+import { addDays, availableUpTo } from "@/lib/availability";
+import { GRADES, TEST_ITEM_REF, type Grade } from "@/lib/data";
 import type { createClient } from "@/lib/supabase/server";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
-const UNIT = "id, code, grade, grade_provisional, damage_tags, status, item_type(name_fr, name_ar), location:location_id(code, name)";
+const UNIT = "id, code, grade, grade_provisional, damage_tags, status, item_type(name_fr, name_ar, name_en), location:location_id(code, name)";
 
 export async function unitByCode(supabase: Client, code: string) {
   const { data } = await supabase.from("unit").select(UNIT).eq("code", code.toUpperCase()).maybeSingle();
@@ -88,13 +88,14 @@ export async function mapData(supabase: Client) {
 
 /**
  * Free units per item type for the window [from, to], counting every open event's lines
- * (widened by the item type's buffer days) except `excludeEvent`'s own.
+ * (widened by the item type's buffer days) except `excludeEvent`'s own. Only units up to `maxGrade`
+ * count: the lowest grade the client's rank accepts.
  */
-export async function availability(supabase: Client, from: string, to: string, excludeEvent?: string) {
+export async function availability(supabase: Client, from: string, to: string, maxGrade: Grade, excludeEvent?: string) {
   const [{ data: stock }, { data: types }, { data: lines }] = await Promise.all([
-    supabase.from("item_stock").select("item_type_id, rentable, total"),
+    supabase.from("item_stock").select("item_type_id, rentable_a, rentable_ab, rentable"),
     supabase.from("item_type").select("id, buffer_days_before, buffer_days_after"),
-    supabase.from("reservation_line").select("item_type_id, quantity, event!inner(id, out_date, return_date, status)").not("event.status", "in", "(closed,cancelled)"),
+    supabase.from("reservation_line").select("item_type_id, quantity, event!inner(id, out_date, return_date, status, client(rank_rule(max_grade)))").not("event.status", "in", "(closed,cancelled)"),
   ]);
   const buffer = new Map((types ?? []).map((t) => [t.id, t]));
   return new Map(
@@ -102,8 +103,8 @@ export async function availability(supabase: Client, from: string, to: string, e
       const b = buffer.get(s.item_type_id!);
       const bookings = (lines ?? [])
         .filter((l) => l.item_type_id === s.item_type_id && l.event.id !== excludeEvent)
-        .map((l) => ({ from: addDays(l.event.out_date, -(b?.buffer_days_before ?? 0)), to: addDays(l.event.return_date, b?.buffer_days_after ?? 0), quantity: l.quantity }));
-      return [s.item_type_id!, { total: s.total ?? 0, rentable: s.rentable ?? 0, free: available(s.rentable ?? 0, bookings, from, to) }];
+        .map((l) => ({ from: addDays(l.event.out_date, -(b?.buffer_days_before ?? 0)), to: addDays(l.event.return_date, b?.buffer_days_after ?? 0), quantity: l.quantity, upTo: GRADES.indexOf(l.event.client.rank_rule.max_grade) }));
+      return [s.item_type_id!, availableUpTo([s.rentable_a ?? 0, s.rentable_ab ?? 0, s.rentable ?? 0], bookings, GRADES.indexOf(maxGrade), from, to)];
     }),
   );
 }

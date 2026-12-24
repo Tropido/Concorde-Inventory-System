@@ -6,8 +6,8 @@ import { AlertTriangle, Camera, Check, CheckCircle2, RotateCcw } from "lucide-re
 import { Link, useRouter } from "@/i18n/routing";
 import { Busy, DamageChip, GRADE_CLS, GradeBadge, UnitCard, btn, cn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
-import { inspect } from "@/lib/actions";
 import { GRADES, TAGS, type Grade, type Tag } from "@/lib/data";
+import { record } from "@/lib/offline";
 
 // Photos are shrunk on the phone (about 200 KB) before they travel over mobile data.
 async function compress(file: File): Promise<Blob> {
@@ -42,6 +42,7 @@ export function InspectionForm({
   const [tags, setTags] = useState<Tag[]>([]);
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [saved, setSaved] = useState<Grade | null>(null);
+  const [queued, setQueued] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   // One UUID per inspection: sending it again after a dropped connection cannot record it twice.
@@ -53,17 +54,12 @@ export function InspectionForm({
   const canSave = grade != null && (!photoRequired || photo != null) && !pending;
 
   const save = (finalGrade: Grade, finalTags: Tag[]) => {
-    const form = new FormData();
-    form.set("id", id.current);
-    form.set("unit", unit.code);
-    form.set("grade", finalGrade);
-    finalTags.forEach((tag) => form.append("tags", tag));
-    if (photo) form.append("photos", photo.blob, "photo.jpg");
     setError(null);
     startTransition(async () => {
-      const r = await inspect(form);
-      if (r.ok) setSaved(finalGrade);
-      else setError(e(r.error));
+      const r = await record({ id: id.current, action: "inspect", unit: unit.code, grade: finalGrade, tags: finalTags, photo: photo?.blob });
+      if (!r.ok) return setError(e(r.error));
+      setQueued(r.queued);
+      setSaved(finalGrade);
     });
   };
 
@@ -81,7 +77,7 @@ export function InspectionForm({
             <span className="inline-block text-faint rtl:-scale-x-100">→</span>
             <GradeBadge grade={saved} />
           </div>
-          <p className="mt-3 text-muted">{dropped(saved) || tags.length ? t("savedProvisional") : t("savedAvailable")}</p>
+          <p className="mt-3 text-muted">{queued ? t("savedQueued") : dropped(saved) || tags.length ? t("savedProvisional") : t("savedAvailable")}</p>
         </div>
         <div className="grid gap-3 p-4">
           {/* A full reload gives the next unit a fresh form and a fresh UUID. */}

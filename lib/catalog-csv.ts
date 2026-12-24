@@ -15,6 +15,7 @@ export type CatalogCsvRow = {
   name_en: string | null;
   tracking_mode: TrackingMode;
   consumable: boolean;
+  premium: boolean;
   uom: Uom;
   length_mm: number | null;
   width_mm: number | null;
@@ -69,6 +70,7 @@ export const CSV_TEMPLATE_HEADERS = [
   "buffer_days_after",
   "low_stock_threshold",
   "public_ref",
+  "premium",
 ] as const;
 
 const HEADER_ALIASES: Record<string, (typeof CSV_TEMPLATE_HEADERS)[number]> = {
@@ -112,6 +114,7 @@ const HEADER_ALIASES: Record<string, (typeof CSV_TEMPLATE_HEADERS)[number]> = {
   public_ref: "public_ref",
   ref: "public_ref",
   reference: "public_ref",
+  premium: "premium",
 };
 
 /** Detect comma vs semicolon from the header line (ignoring characters inside quotes). */
@@ -314,6 +317,7 @@ export function parseCatalogCsv(
       name_en: get("name_en").slice(0, 160) || null,
       tracking_mode: mode,
       consumable: parseBool(get("consumable")) || mode === "roll",
+      premium: parseBool(get("premium")),
       uom,
       length_mm: len.ok ? len.value : null,
       width_mm: wid.ok ? wid.value : null,
@@ -345,6 +349,7 @@ export type ExportCatalogItem = {
   name_en: string | null;
   tracking_mode: TrackingMode;
   consumable: boolean;
+  premium: boolean;
   uom: string;
   length_mm: number | null;
   width_mm: number | null;
@@ -383,6 +388,7 @@ export function exportCatalogCsv(items: ExportCatalogItem[]): string {
         x.buffer_days_after,
         x.low_stock_threshold,
         x.public_ref,
+        x.premium ? "true" : "false",
         x.total,
         x.rentable,
         x.out_now,
@@ -397,8 +403,8 @@ export function exportCatalogCsv(items: ExportCatalogItem[]): string {
 export function catalogCsvTemplate(): string {
   const sample = [
     CSV_TEMPLATE_HEADERS.join(","),
-    'CHR,"Chaise Tiffany argent","كرسي تيفاني فضي","Silver Tiffany Chair",unit,false,pc,,,,85,20,1,1,10,REF-CHR-TIF-AG',
-    'MIR,"Miroir arche 180x80","مرآة قوس 180×80","Arch Mirror 180x80",material,false,m2,1800,800,5,520,140,1,1,,REF-MIR-ARC-180',
+    'CHR,"Chaise Tiffany argent","كرسي تيفاني فضي","Silver Tiffany Chair",unit,false,pc,,,,85,20,1,1,10,REF-CHR-TIF-AG,false',
+    'MIR,"Miroir arche 180x80","مرآة قوس 180×80","Arch Mirror 180x80",material,false,m2,1800,800,5,520,140,1,1,,REF-MIR-ARC-180,true',
   ];
   return `\uFEFF${sample.join("\r\n")}\r\n`;
 }

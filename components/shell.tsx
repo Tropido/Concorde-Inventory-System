@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
-  Bell, Boxes, CalendarDays, ClipboardCheck, Languages, LayoutDashboard, LogOut, Map, Package,
+  Bell, Boxes, CalendarDays, ClipboardCheck, Languages, LayoutDashboard, LogOut, Map, MapPinned, Package,
   Palette, Ruler, Search, Settings, Smartphone, TriangleAlert, Warehouse, Wrench, type LucideIcon,
 } from "lucide-react";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
@@ -16,7 +16,7 @@ import type fr from "@/messages/fr.json";
 type AppRole = Database["public"]["Enums"]["app_role"];
 
 type NavKey = keyof typeof fr.nav;
-type Item = { key: NavKey; icon: LucideIcon; href?: string; match?: string; badge?: number };
+type Item = { key: NavKey; icon: LucideIcon; href: string; match?: string; badge?: number };
 
 const NAV: { group: NavKey; items: Item[] }[] = [
   { group: "overview", items: [{ key: "dashboard", icon: LayoutDashboard, href: "/dashboard" }] },
@@ -25,6 +25,7 @@ const NAV: { group: NavKey; items: Item[] }[] = [
     items: [
       { key: "map", icon: Map, href: "/map" },
       { key: "racks", icon: Warehouse, href: "/racks" },
+      { key: "locations", icon: MapPinned, href: "/locations" },
       { key: "catalog", icon: Package, href: "/catalog", match: "/catalog" },
     ],
   },
@@ -32,7 +33,7 @@ const NAV: { group: NavKey; items: Item[] }[] = [
     group: "events",
     items: [
       { key: "events", icon: CalendarDays, href: "/events" },
-      { key: "kits", icon: Boxes },
+      { key: "kits", icon: Boxes, href: "/kits" },
     ],
   },
   { group: "materials", items: [{ key: "materials", icon: Ruler, href: "/materials" }] },
@@ -40,10 +41,10 @@ const NAV: { group: NavKey; items: Item[] }[] = [
     group: "workshop",
     items: [
       { key: "inspections", icon: ClipboardCheck, href: "/inspections" },
-      { key: "repairs", icon: Wrench },
+      { key: "repairs", icon: Wrench, href: "/repairs" },
     ],
   },
-  { group: "reports", items: [{ key: "exceptions", icon: TriangleAlert }] },
+  { group: "reports", items: [{ key: "exceptions", icon: TriangleAlert, href: "/exceptions" }] },
   { group: "settings", items: [{ key: "settings", icon: Settings, href: "/settings" }] },
 ];
 
@@ -74,8 +75,8 @@ export function Sidebar() {
   const pathname = usePathname();
   // The longest matching prefix is the active item.
   const active = NAV.flatMap((g) => g.items)
-    .filter((i) => i.href && pathname.startsWith(i.match ?? i.href))
-    .sort((a, b) => (b.match ?? b.href)!.length - (a.match ?? a.href)!.length)[0]?.key;
+    .filter((i) => pathname.startsWith(i.match ?? i.href))
+    .sort((a, b) => (b.match ?? b.href).length - (a.match ?? a.href).length)[0]?.key;
   // The item just clicked, until the route changes (then `active` is the truth again).
   const [going, setGoing] = useState<{ key: NavKey; from: string } | null>(null);
   const target = going && going.from === pathname ? going.key : active;
@@ -113,16 +114,14 @@ export function Sidebar() {
                     {badge != null && (
                       <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-white">{badge}</span>
                     )}
-                    {!href && <span className="text-[11px] text-faint">{t("soon")}</span>}
-                    {href && <LinkPending />}
+                    <LinkPending />
                   </>
                 );
                 const cls = "flex h-9 items-center gap-3 rounded-control px-3 font-medium transition-colors duration-[var(--t-fast)]";
                 const lit = target === key;
                 return (
                   <li key={key}>
-                    {href ? (
-                      <Link
+                    <Link
                         href={href}
                         data-nav={key}
                         aria-current={active === key ? "page" : undefined}
@@ -133,11 +132,6 @@ export function Sidebar() {
                       >
                         {inner}
                       </Link>
-                    ) : (
-                      <span className={cn(cls, "cursor-default text-faint/80")} aria-disabled>
-                        {inner}
-                      </span>
-                    )}
                   </li>
                 );
               })}
@@ -163,20 +157,24 @@ export function Sidebar() {
   );
 }
 
+const LANGUAGES = { fr: "Français", ar: "العربية", en: "English" };
+
 export function LanguageSwitch({ className }: { className?: string }) {
   const locale = useLocale();
   const pathname = usePathname();
+  const router = useRouter();
   const t = useTranslations("common");
-  const other = locale === "ar" ? "fr" : "ar";
   return (
-    <Link href={pathname} locale={other} className={cn("inline-flex items-center gap-1.5 font-semibold", className)} aria-label={t("language")}>
-      <Languages className="size-4" aria-hidden />
-      {other === "ar" ? "العربية" : "Français"}
-    </Link>
+    <label className={cn("inline-flex items-center gap-1.5 font-semibold", className)}>
+      <Languages className="size-4 shrink-0" aria-hidden />
+      <select value={locale} aria-label={t("language")} onChange={(e) => router.replace(pathname + location.search, { locale: e.target.value as typeof locale })} className="cursor-pointer bg-transparent">
+        {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code} className="text-text">{name}</option>)}
+      </select>
+    </label>
   );
 }
 
-export function TopBar({ user, today }: { user: { name: string; role: AppRole }; today: string }) {
+export function TopBar({ user, today, alerts }: { user: { name: string; role: AppRole }; today: string; alerts: number }) {
   const t = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
@@ -212,10 +210,10 @@ export function TopBar({ user, today }: { user: { name: string; role: AppRole };
           <span className="tabular-nums">{today}</span>
         </span>
         <LanguageSwitch className="hover:text-text" />
-        <button type="button" className="relative grid size-9 place-items-center rounded-control hover:bg-bg" aria-label={t("notifications")}>
+        <Link href="/exceptions" className="relative grid size-9 place-items-center rounded-control hover:bg-bg" aria-label={t("notifications", { n: alerts })}>
           <Bell className="size-5" aria-hidden />
-          <span className="absolute end-2 top-2 size-2 rounded-full bg-grade-e ring-2 ring-surface" />
-        </button>
+          {alerts > 0 && <span className="absolute end-2 top-2 size-2 rounded-full bg-grade-e ring-2 ring-surface" />}
+        </Link>
         <div className="flex items-center gap-2.5">
           <Avatar name={user.name} />
           <div className="hidden leading-tight xl:block">

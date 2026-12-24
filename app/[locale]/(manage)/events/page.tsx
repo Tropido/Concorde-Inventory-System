@@ -2,7 +2,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/routing";
 import { Card, EmptyState, PageHeader, Progress, StatusPill, btn, field as fieldStyle } from "@/components/ui";
 import { createEvent } from "@/lib/actions";
-import { EVENT_TONE } from "@/lib/data";
+import { EVENT_TONE, RANKS } from "@/lib/data";
 import { day } from "@/lib/format";
 import { createClient, getStaff } from "@/lib/supabase/server";
 
@@ -23,6 +23,7 @@ export default async function EventsPage({ params, searchParams }: { params: Pro
   const prog = new Map((progress ?? []).map((p) => [p.event_id, p]));
   const canManage = ["admin", "manager"].includes(staff?.role ?? "");
   const t = await getTranslations("event");
+  const c = await getTranslations("common");
 
   return (
     <>
@@ -39,6 +40,9 @@ export default async function EventsPage({ params, searchParams }: { params: Pro
             <label className="grid gap-1.5 xl:col-span-2"><span className="label">{t("f.client")}</span><input name="client" required maxLength={160} className={field} /></label>
             <label className="grid gap-1.5"><span className="label">{t("f.clientType")}</span>
               <select name="clientType" className={field}>{CLIENT_TYPES.map((k) => <option key={k} value={k}>{t(`clientType.${k}`)}</option>)}</select>
+            </label>
+            <label className="grid gap-1.5"><span className="label">{t("f.rank")}</span>
+              <select name="rank" className={field}>{RANKS.map((k) => <option key={k} value={k}>{c(`rank.${k}`)}</option>)}</select>
             </label>
             <label className="grid gap-1.5"><span className="label">{t("f.phone")}</span><input name="phone" maxLength={40} className={field} dir="ltr" /></label>
             <label className="grid gap-1.5"><span className="label">{t("f.venue")}</span><input name="venue" maxLength={160} className={field} /></label>

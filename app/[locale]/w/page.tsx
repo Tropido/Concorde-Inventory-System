@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { ChevronRight, ClipboardCheck, LogOut, PackageCheck, PackageMinus, Scissors, Undo2, type LucideIcon } from "lucide-react";
+import { ChevronRight, ClipboardCheck, ListChecks, LogOut, PackageCheck, PackageMinus, Ruler, Scissors, Undo2, type LucideIcon } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { LanguageSwitch } from "@/components/shell";
-import { OnlineBanner } from "@/components/online-banner";
+import { SavePages } from "@/components/offline-sync";
 import { cn } from "@/components/ui";
 import { ScanBar } from "@/components/worker";
 import { LinkPending } from "@/components/motion";
@@ -21,7 +21,7 @@ export default async function WorkerHome({ params }: { params: Promise<{ locale:
   const count = { count: "exact", head: true } as const;
   // One round trip: units at reception are counted through their location's code (inner join).
   const [picks, out, queue, waiting] = await Promise.all([
-    supabase.from("event").select("id", count).in("status", ["reservation", "picking"]),
+    supabase.from("event").select("code", { count: "exact" }).in("status", ["reservation", "picking"]).order("out_date").limit(10),
     supabase.from("unit").select("id", count).eq("status", "on_event"),
     supabase.from("inspection_queue").select("unit_id", count),
     supabase.from("unit").select("id, location:location_id!inner(code)", count).eq("location.code", "LOC-RECEPTION"),
@@ -33,6 +33,8 @@ export default async function WorkerHome({ params }: { params: Promise<{ locale:
     { href: "/w/inspect", icon: ClipboardCheck, tone: "bg-grade-c-bg text-grade-c-fg", title: t("inspectTitle"), sub: t("inspectSub", { n: queue.count ?? 0 }) },
     { href: "/w/scan", icon: PackageCheck, tone: "bg-primary-soft text-primary", title: t("putAwayTitle"), sub: t("putAwaySub", { n: waiting.count ?? 0 }) },
     { href: "/w/cut", icon: Scissors, tone: "bg-grade-f-bg text-grade-f-fg", title: t("cutTitle"), sub: t("cutSub") },
+    { href: "/w/consume", icon: Ruler, tone: "bg-grade-f-bg text-grade-f-fg", title: t("consumeTitle"), sub: t("consumeSub") },
+    { href: "/w/count", icon: ListChecks, tone: "bg-info-bg text-info-fg", title: t("countTitle"), sub: t("countSub") },
   ];
 
   return (
@@ -50,10 +52,7 @@ export default async function WorkerHome({ params }: { params: Promise<{ locale:
         <h1 className="mt-3 text-mtitle">{t("hello", { name: staff.full_name.split(" ")[0] })}</h1>
         <p className="text-muted">{day(new Date(), locale, true)}</p>
 
-        <div className="mt-4">
-          <OnlineBanner />
-        </div>
-
+        <SavePages events={(picks.data ?? []).map((e) => e.code)} />
         <h2 className="label mt-6 mb-2">{t("tasks")}</h2>
         <ul className="space-y-3">
           {/* M14: the task cards settle in one after another on arrival (CSS only, ≤ 240 ms in total; static under reduced motion). */}

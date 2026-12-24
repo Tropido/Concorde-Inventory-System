@@ -1,6 +1,6 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Scanner } from "@/components/scanner";
-import { nameIn } from "@/lib/data";
+import { nameOf } from "@/lib/data";
 import { suggestSlot, unitByCode } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,6 +23,12 @@ export default async function ScanPage({
     return <Scanner key="cut" forward={{ href: "/w/cut", title: t("askTitle"), back: "/w/cut" }} />;
   }
 
+  // ?for=consume: the scanned roll opens the consumable screen.
+  if (purpose === "consume") {
+    const t = await getTranslations("worker.consume");
+    return <Scanner key="consume" forward={{ href: "/w/consume", title: t("askTitle"), back: "/w/consume" }} />;
+  }
+
   const supabase = await createClient();
 
   // ?mode=pick|dispatch|return: every unit scan is recorded at once (pick list, truck, return dock).
@@ -43,7 +49,7 @@ export default async function ScanPage({
   if (unitCode) {
     const unit = await unitByCode(supabase, unitCode);
     if (unit?.item_type) {
-      target = { code: unit.code, name: nameIn({ fr: unit.item_type.name_fr, ar: unit.item_type.name_ar ?? undefined }, locale), suggested: await suggestSlot(supabase, unit.id) };
+      target = { code: unit.code, name: nameOf(unit.item_type, locale), suggested: await suggestSlot(supabase, unit.id) };
     }
   }
   return <Scanner key={unitCode ?? done ?? "scan"} target={target} done={done && slot ? { unit: done, slot } : undefined} />;
