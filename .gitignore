@@ -5,6 +5,9 @@ out
 next-env.d.ts
 .env*.local
 .vercel
+.open-next
+.wrangler
+.dev.vars*
 public/zxing/
 graphify-out/
 .agents/
