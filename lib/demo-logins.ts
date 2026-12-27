@@ -1,9 +1,11 @@
+const TEST_ENVS = ["preview", "staging", "development"];
+
 /**
  * Test accounts for the login page, from DEMO_LOGINS="email:password,email:password".
- * Never on Production: the list is empty there whatever the variable holds.
+ * Hidden unless the environment (APP_ENV, else VERCEL_ENV) is a known test one: unset means hidden.
  */
-export function demoLogins(raw: string | undefined, vercelEnv: string | undefined) {
-  if (vercelEnv === "production" || !raw) return [];
+export function demoLogins(raw: string | undefined, env: string | undefined) {
+  if (!env || !TEST_ENVS.includes(env) || !raw) return [];
   return raw
     .split(",")
     .map((pair) => pair.trim().match(/^([^:\s]+@[^:\s]+):(.+)$/))
