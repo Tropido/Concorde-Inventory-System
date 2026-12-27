@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { History } from "lucide-react";
 import { UsersAdmin } from "@/components/admin-forms";
@@ -14,6 +15,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   setRequestLocale(locale);
   const supabase = await createClient();
   const staff = (await getStaff())!;
+  if (staff.role === "worker") redirect(`/${locale}/w`);
   const [{ data: users }, { data: rules }, run] = await Promise.all([
     supabase.from("app_user").select("id, full_name, role, active, language").order("full_name"),
     supabase.from("rank_rule").select("rank, max_grade, premium").order("rank"),

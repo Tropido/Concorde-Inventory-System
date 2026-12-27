@@ -186,6 +186,23 @@ await Promise.all([
     });
   })(),
 ]);
+await step(phone, "SETTINGS a worker is sent back to the phone screens", async () => {
+  await phone.goto(`${APP}/fr/settings`);
+  await phone.waitForURL("**/fr/w");
+});
+await step(phone, "PHOTO an inspection photo is uploaded and opens on the unit page", async () => {
+  const unit = await newUnit("A");
+  await phone.goto(`${APP}/fr/w/inspect?code=${unit.code}`);
+  await phone.getByRole("radio").nth(3).click(); // D: a lower grade needs a photo
+  await phone.setInputFiles("input[type=file]", { name: "photo.png", mimeType: "image/png", buffer: await phone.screenshot() });
+  await phone.getByRole("button", { name: fr.worker.inspect.save, exact: true }).click();
+  await phone.getByText(fr.worker.inspect.savedTitle).waitFor();
+  await desk.goto(`${APP}/fr/units/${unit.code}`);
+  const photo = desk.getByRole("img", { name: fr.unit.photoInspection }).first();
+  await photo.scrollIntoViewIfNeeded();
+  await until("photo loaded", () => photo.evaluate((i) => i.src.includes("/sign/inspections/") && i.naturalWidth > 0));
+  if (shots) await desk.screenshot({ path: `${shots}/photo.png` });
+});
 await step(phone, "CONSUME metres leave a roll", async () => {
   const [roll] = ok(await db.from("unit").select("id, code, remaining_length_m").gt("remaining_length_m", 1).in("status", ["available", "in_inspection"]).limit(1));
   await phone.goto(`${APP}/fr/w/consume?code=${roll.code}`);
