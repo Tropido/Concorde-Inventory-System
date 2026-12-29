@@ -3,7 +3,9 @@
 // build that is deployed in .next, for the ids of the actions.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { config, query } from "./migrate/d1.mjs";
 
 export const APP = process.env.APP_URL ?? "https://concorde-inventory-d1.yassinebahri-business.workers.dev";
@@ -37,7 +39,7 @@ export function post(cookie, name, ...args) {
   let body = JSON.stringify(args.map((a, i) => (i === at ? "$K1" : a === undefined ? "$undefined" : a)));
   if (at >= 0) {
     const fields = new FormData();
-    for (const [k, v] of args[at]) fields.append(`1_${k}`, v);
+    for (const [k, v] of args[at]) fields.append(`_1_${k}`, v);
     fields.append("0", body);
     body = fields;
   }
@@ -57,10 +59,18 @@ export const redirectOf = async (cookie, name, ...args) => (await post(cookie, n
 export async function signIn({ email, password }) {
   const r = await post("", "signIn", form({ email, password, locale: "fr" }));
   const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-  assert.match(cookie, /session_token=./, `sign-in refused: ${r.headers.get("x-action-redirect")}`);
+  assert.match(cookie, /session_token=./, `sign-in refused: HTTP ${r.status} ${r.headers.get("x-action-redirect")}`);
   return cookie;
 }
-export const asRole = (role) => signIn(accounts[role]);
+/** A session of a demo account, kept for the next script: the app allows 30 sign-ins per address in ten minutes. */
+const SESSIONS = join(tmpdir(), `${new URL(APP).hostname}-sessions.json`);
+const kept = existsSync(SESSIONS) ? JSON.parse(readFileSync(SESSIONS, "utf8")) : {};
+export async function asRole(role) {
+  if (kept[role] && (await act(kept[role], "lookupCode", "LOC-RECEPTION"))) return kept[role];
+  kept[role] = await signIn(accounts[role]);
+  writeFileSync(SESSIONS, JSON.stringify(kept), { mode: 0o600 });
+  return kept[role];
+}
 
 export const ok = (r) => (assert.equal(r?.ok, true, `refused: ${r?.error}`), r);
 export const refused = (r, hint) => assert.deepEqual([r?.ok, r?.error], [false, hint]);
