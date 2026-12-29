@@ -4,7 +4,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TABLES } from "../../lib/server/schema.ts";
 import { backup, readJson } from "./common.mjs";
-import { config, pool, query, wrangler } from "./d1.mjs";
+import { LOCAL, config, pool, query, wrangler } from "./d1.mjs";
 import { COUNTERS, ORDER, checkTables, columnsOf, convert, counterValue, logins } from "./mapping.mjs";
 
 const [name, db, bucket] = process.argv.slice(2);
@@ -45,7 +45,7 @@ statements.push("delete from sqlite_sequence where name = 'audit_log';", `insert
 
 const filled = (await query(db, Object.keys(TABLES).map((t) => `select '${t}' as t where exists (select 1 from "${t}")`).join("; "), cfg)).map((r) => r.t);
 if (filled.length) throw new Error(`REFUSED: ${db} already has rows in ${filled.join(", ")}`);
-if (Number(JSON.parse(await wrangler(["r2", "bucket", "info", bucket, "--json", ...cfg])).object_count)) throw new Error(`REFUSED: ${bucket} already has files`);
+if (!LOCAL && Number(JSON.parse(await wrangler(["r2", "bucket", "info", bucket, "--json", ...cfg])).object_count)) throw new Error(`REFUSED: ${bucket} already has files`);
 
 const file = join(dir, "import.sql"); // personal data: stays in the backup folder and is removed below
 try {

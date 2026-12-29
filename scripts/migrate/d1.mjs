@@ -7,9 +7,12 @@ import { TABLES } from "../../lib/server/schema.ts";
 const CLI = "node_modules/wrangler/bin/wrangler.js";
 export const config = (production) => ["--config", production ? "wrangler.production.jsonc" : "wrangler.jsonc"];
 
+/** D1_LOCAL=<folder>: the database and files `wrangler dev --persist-to <folder>` uses, instead of the ones at Cloudflare. */
+export const LOCAL = process.env.D1_LOCAL;
 export const wrangler = (args) =>
   new Promise((resolve, reject) => {
-    const child = execFile(process.execPath, [CLI, ...args], { maxBuffer: 1 << 28, timeout: 300_000, encoding: "buffer", env: { ...process.env, CI: "1", NO_COLOR: "1" } }, (err, out, errOut) => {
+    const target = args.flatMap((a) => (a === "--remote" && LOCAL ? ["--local", "--persist-to", LOCAL] : [a]));
+    const child = execFile(process.execPath, [CLI, ...target], { maxBuffer: 1 << 28, timeout: 300_000, encoding: "buffer", env: { ...process.env, CI: "1", NO_COLOR: "1" } }, (err, out, errOut) => {
       if (!err) return resolve(out);
       // The failed statement may hold personal data: keep only wrangler's error line, without quoted text.
       const line = `${out}\n${errOut}`.split("\n").find((l) => /✘|"text"|error(?!": \{)/i.test(l)) ?? err.code ?? "";

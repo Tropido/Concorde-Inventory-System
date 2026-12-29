@@ -3,10 +3,11 @@
 // build that is deployed in .next, for the ids of the actions.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { config, query } from "./migrate/d1.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { LOCAL, config, query } from "./migrate/d1.mjs";
 
 export const APP = process.env.APP_URL ?? "https://concorde-inventory-d1.yassinebahri-business.workers.dev";
 /** For a script that writes: the test Worker, or the same build on this PC with the remote test database, and only when asked. */
@@ -86,6 +87,7 @@ const waiting = [];
 /** sql`select … ${value}` on the test database; a few at a time, each one starts wrangler. */
 export async function sql(parts, ...values) {
   const text = parts.reduce((s, p, i) => s + (i ? literal(values[i - 1]) : "") + p, "");
+  if (LOCAL) return localRows(text);
   if (running >= 5) await new Promise((r) => waiting.push(r));
   running++;
   try {
@@ -93,6 +95,16 @@ export async function sql(parts, ...values) {
   } finally {
     running--;
     waiting.shift()?.();
+  }
+}
+/** With D1_LOCAL: straight from the file, because several wrangler processes on one folder break it. */
+function localRows(text) {
+  const folder = join(LOCAL, "v3/d1/miniflare-D1DatabaseObject");
+  const db = new DatabaseSync(join(folder, readdirSync(folder).find((f) => /^[0-9a-f]{64}\.sqlite$/.test(f))), { timeout: 5000 });
+  try {
+    return db.prepare(text).all().map((r) => ({ ...r }));
+  } finally {
+    db.close();
   }
 }
 const literal = (v) => (Array.isArray(v) ? `(${v.map(literal)})` : v === null ? "null" : typeof v === "number" ? v : `'${String(v).replaceAll("'", "''")}'`);

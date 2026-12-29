@@ -16,11 +16,36 @@ the Worker `concorde-inventory-staging` are not touched, no `.env` file in this 
 - [x] 1. Export both projects (2026-12-29); live schema compared with the migration files
 - [x] 2. D1 schema; databases and test bucket; Staging imported: IDENTICAL, 23 source tables, 24,002 rows, 293,372 fields, 2 files; all totals same (2026-12-29)
 - [x] 3. Logic, login, permissions, with old-behaviour tests: 588 actions and rights and 344 reads agree with the old database, 14 concurrency tests, 6 login tests, policy map 65 of 65 (2026-12-29)
-- [ ] 4. Supabase calls replaced and packages removed; docs; service worker check
-- [ ] 5. Workers configuration and build
-- [ ] 6. Leak check, test Worker deployed
-- [ ] 7. Tests on the deployed address
+- [x] 4. Supabase calls replaced and packages removed; docs; service worker check (offline-check 6 of 6) (2026-12-29)
+- [x] 5. Workers configuration and build, on Windows, without WSL; `wrangler.production.jsonc` prepared only (2026-12-29)
+- [x] 6. Leak check clean for both old env files and the new secrets; test Worker deployed at the address it was built with (2026-12-29)
+- [ ] 7. Tests on the deployed address: BLOCKED by the Workers Free plan, see below
 - [ ] 8. Production data copied and proven
+
+### Phase 7, 2026-12-29
+
+The account is on the Workers **Free** plan. Its 10 ms of CPU per request cuts pages off with HTTP 503 (Cloudflare
+reports `exceededResources`), and the D1 daily read limit was reached in the afternoon, so the test address answers
+nothing that needs the database until midnight UTC. Both come from the plan: the same build passes on this PC.
+
+| Check | Deployed address | Same build on this PC |
+| --- | --- | --- |
+| roles-check | actions and scan route pass; photos and pages hit 503 (not repeated after the script fix) | 6 of 6 |
+| e2e-v12 | 7 of 7 once, 503 the next time | 7 of 7 |
+| e2e-v13, with two phones at once | 13 of 13 | 13 of 13 |
+| verify-v12, ui-interactions | 19 of 19, 36 of 36 | 19 of 19, 36 of 36 |
+| flows-check: label, CSV, cut with photo, 25 pages x 3 languages x 2 widths | 4 of 6 page runs failed, 503 | all |
+| screens-v13 | 503 | all |
+| offline-check | 6 of 6 once (before the last fix), 503 the next time | 6 of 6 |
+| walkthrough, one whole event | not run | all steps |
+| ui-probe, test-pieces | not run | pass |
+
+Still to do: Workers Paid, `wrangler deploy` again, then every script above on the deployed address.
+Without the plan, use a copy on this PC: `D1_LOCAL=<empty folder>`, `wrangler d1 migrations apply DB --local --persist-to
+$D1_LOCAL`, `import.mjs staging ...`, `wrangler dev --port 8833 --persist-to $D1_LOCAL --env-file <secrets file>`, then the
+scripts with `APP_URL=http://localhost:8833`. Delete the folder afterwards: it holds personal data.
+Signed-in load times were not compared with the old test Worker: signing in there writes to Supabase.
+The test database now holds test data, so `verify staging` no longer says IDENTICAL.
 
 STOP after 8: `concorde-inventory` is not deployed without Yassine's go.
 
@@ -71,5 +96,7 @@ STOP after 8: `concorde-inventory` is not deployed without Yassine's go.
 
 ## Open
 
+- Workers Paid must be bought before phase 7 can pass, and phase 8 waits for phase 7.
+- 3 of 5 inspection photos on Staging and 4 of 14 on Production have no file in the old storage either; they show a placeholder.
 - The old projects give `anon` and `authenticated` all rights on later tables by default; only row-level security
   protects them. Not changed: Supabase is read-only here.
