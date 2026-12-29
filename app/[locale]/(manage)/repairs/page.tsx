@@ -6,32 +6,23 @@ import { Link } from "@/i18n/routing";
 import { addProvider, openServiceOrder, returnServiceUnit, setServiceCost } from "@/lib/actions";
 import { GRADES, tnd, nameOf, type Named } from "@/lib/data";
 import { day } from "@/lib/format";
-import { createClient, getStaff } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { repairs } from "@/lib/server/queries";
 
 const input = field("md", "w-full");
-const TYPE = "item_type(name_fr, name_ar, name_en)";
 
 /** Service orders: what is waiting for repair or cleaning, what is away, where, and since when. */
 export default async function RepairsPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ unit?: string }> }) {
   const { locale } = await params;
   const { unit: asked } = await searchParams;
   setRequestLocale(locale);
-  const supabase = await createClient();
-  const staff = await getStaff();
-  const [{ data: waiting }, { data: orders }, { data: providers }] = await Promise.all([
-    supabase.from("unit").select(`code, grade, damage_tags, ${TYPE}`).in("status", ["available", "in_inspection"]).eq("grade_provisional", false).or("grade.in.(D,E),damage_tags.cs.{needs_cleaning}").order("code").limit(200),
-    supabase
-      .from("service_order")
-      .select(`id, kind, reason, expected_return, estimated_cost_tnd, actual_cost_tnd, created_at, closed_at, provider(name, phone), service_order_unit(unit_id, returned_at, grade_after, unit(code, grade, ${TYPE}))`)
-      .order("closed_at", { ascending: false, nullsFirst: true })
-      .order("created_at", { ascending: false })
-      .limit(60),
-    supabase.from("provider").select("id, name, service, phone, address").order("name"),
-  ]);
+  const me = await caller(locale);
+  const { me: staff } = me;
+  const { waiting, orders, providers } = await repairs(me);
   const t = await getTranslations("repairs");
-  const canLead = ["admin", "manager", "team_lead"].includes(staff?.role ?? "");
+  const canLead = ["admin", "manager", "team_lead"].includes(staff.role);
   const today = new Date().toISOString().slice(0, 10);
-  const name = (x: Named | null | undefined) => (x ? nameOf(x, locale) : "");
+  const name = (x: Named) => nameOf(x, locale);
   const phone = (p: string) => (
     <a href={`https://wa.me/${p.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
       <MessageCircle className="size-3.5" aria-hidden /> <span dir="ltr">{p}</span>
@@ -44,7 +35,7 @@ export default async function RepairsPage({ params, searchParams }: { params: Pr
       <div className="grid items-start gap-4 xl:grid-cols-3">
         <div className="grid min-w-0 gap-4 xl:col-span-2">
           <Card title={t("ordersTitle")} pad={false}>
-            {!orders?.length ? (
+            {!orders.length ? (
               <EmptyState title={t("noOrders")} hint={t("noOrdersHint")} />
             ) : (
               <ul className="divide-y divide-border border-t border-border">
@@ -53,7 +44,7 @@ export default async function RepairsPage({ params, searchParams }: { params: Pr
                   return (
                     <li key={o.id} className="px-5 py-4">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span className="font-semibold">{t(`kind.${o.kind as "repair"}`)} · {o.provider?.name ?? t("workshop")}</span>
+                        <span className="font-semibold">{t(`kind.${o.kind}`)} · {o.provider?.name ?? t("workshop")}</span>
                         <StatusPill tone={o.closed_at ? "green" : overdue ? "red" : "amber"}>{t(o.closed_at ? "closed" : overdue ? "overdue" : "open")}</StatusPill>
                         {o.provider?.phone && !o.closed_at && phone(o.provider.phone)}
                       </div>
@@ -100,9 +91,9 @@ export default async function RepairsPage({ params, searchParams }: { params: Pr
         </div>
 
         <div className="grid min-w-0 gap-4">
-          <Card title={t("waitingTitle", { n: waiting?.length ?? 0 })}>
+          <Card title={t("waitingTitle", { n: waiting.length })}>
             <ActionForm action={openServiceOrder} className="grid gap-3" done={t("orderOpened")}>
-              {waiting?.length ? (
+              {waiting.length ? (
                 <ul className="max-h-80 space-y-1 overflow-y-auto">
                   {waiting.map((x) => (
                     <li key={x.code}>

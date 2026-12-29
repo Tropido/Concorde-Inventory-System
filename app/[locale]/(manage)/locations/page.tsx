@@ -4,31 +4,28 @@ import { Card, PageHeader, Progress, btn, field } from "@/components/ui";
 import { Link } from "@/i18n/routing";
 import { addRack, setCapacity } from "@/lib/actions";
 import { shortLoc } from "@/lib/format";
-import { createClient, getStaff } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { places } from "@/lib/server/queries";
 
 /** Racks and slots: add a rack with its slots, change what a slot holds, print slot labels. */
 export default async function LocationsPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ rack?: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
   const { rack: open } = await searchParams;
-  const supabase = await createClient();
-  const staff = await getStaff();
-  const [{ data: locs }, { data: fill }] = await Promise.all([
-    supabase.from("location").select("id, code, kind, name, capacity, parent_id, sort").in("kind", ["zone", "rack", "level", "slot", "floor"]).order("sort").order("code").limit(5000),
-    supabase.from("location_fill").select("location_id, units").limit(5000),
-  ]);
+  const me = await caller(locale);
+  const { me: staff } = me;
+  const locs = await places(me);
   const t = await getTranslations("locations");
-  const canManage = ["admin", "manager"].includes(staff?.role ?? "");
-  const used = new Map((fill ?? []).map((f) => [f.location_id, f.units ?? 0]));
-  const children = new Map<string, NonNullable<typeof locs>>();
-  for (const l of locs ?? []) if (l.parent_id) children.set(l.parent_id, [...(children.get(l.parent_id) ?? []), l]);
+  const canManage = ["admin", "manager"].includes(staff.role);
+  const children = new Map<string, typeof locs>();
+  for (const l of locs) if (l.parent_id) children.set(l.parent_id, [...(children.get(l.parent_id) ?? []), l]);
   const under = (id: string) => children.get(id) ?? [];
 
-  const place = (s: NonNullable<typeof locs>[number]) => (
+  const place = (s: typeof locs[number]) => (
     <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="code w-32 font-semibold">{shortLoc(s.code)}</span>
-      <span className="min-w-20 flex-1"><Progress value={used.get(s.id) ?? 0} max={s.capacity ?? 0} /></span>
-      <span className="tabular-nums text-muted">{used.get(s.id) ?? 0}/{s.capacity ?? "—"}</span>
+      <span className="min-w-20 flex-1"><Progress value={s.units} max={s.capacity ?? 0} /></span>
+      <span className="tabular-nums text-muted">{s.units}/{s.capacity ?? "—"}</span>
       {canManage && (
         <ActionForm key={s.capacity} action={setCapacity} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="location" value={s.id} />
@@ -44,7 +41,7 @@ export default async function LocationsPage({ params, searchParams }: { params: 
     <>
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        {(locs ?? []).filter((z) => z.kind === "zone").map((zone) => {
+        {locs.filter((z) => z.kind === "zone").map((zone) => {
           const racks = under(zone.id).filter((l) => l.kind === "rack");
           const floor = under(zone.id).filter((l) => l.kind === "floor");
           return (
@@ -56,7 +53,7 @@ export default async function LocationsPage({ params, searchParams }: { params: 
                     <summary className="flex cursor-pointer items-center gap-3">
                       <span className="code font-semibold">{shortLoc(rack.code)}</span>
                       <span className="flex-1 text-muted">{t("slots", { n: slots.length })}</span>
-                      <span className="tabular-nums text-muted">{slots.reduce((a, s) => a + (used.get(s.id) ?? 0), 0)}/{slots.reduce((a, s) => a + (s.capacity ?? 0), 0)}</span>
+                      <span className="tabular-nums text-muted">{slots.reduce((a, s) => a + s.units, 0)}/{slots.reduce((a, s) => a + (s.capacity ?? 0), 0)}</span>
                     </summary>
                     <div className="my-3 flex gap-4"><Link href={`/racks?rack=${rack.code}`} className="font-semibold text-primary hover:underline">{t("view")}</Link>{labels(slots)}</div>
                     <ul className="space-y-2">{slots.map(place)}</ul>

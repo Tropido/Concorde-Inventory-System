@@ -4,32 +4,17 @@ import { Link } from "@/i18n/routing";
 import { Card, EmptyState, GradeBadge, KpiTile, PageHeader, Progress, StatusPill, btn } from "@/components/ui";
 import { EVENT_TONE, num, nameOf, type Named } from "@/lib/data";
 import { day } from "@/lib/format";
-import { mapData } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { dashboard } from "@/lib/server/queries";
 
 const ZONE_KEYS = ["A", "B", "C", "D", "E", "F"];
 
 export default async function Dashboard({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const supabase = await createClient();
-  const count = { count: "exact", head: true } as const;
-  const monthStart = `${new Date().toISOString().slice(0, 7)}-01`;
-  const [map, { data: stock }, inInspection, { data: events }, { data: progress }, { data: provisional, count: toReview }, { data: rolls }, { data: charges }] = await Promise.all([
-    mapData(supabase),
-    supabase.from("item_stock").select("total, out_now"),
-    supabase.from("unit").select("id", count).in("status", ["in_inspection", "in_service"]),
-    supabase.from("event").select("id, code, name, city, out_date, return_date, status").not("status", "in", "(closed,cancelled)").order("out_date").limit(6),
-    supabase.from("event_progress").select("*").limit(1000),
-    supabase.from("inspection").select("id, grade_before, grade_after, unit(code, item_type(name_fr, name_ar, name_en))", { count: "exact" }).eq("review_status", "provisional").order("created_at", { ascending: false }).limit(3),
-    supabase.from("unit").select("code, remaining_length_m, item_type(name_fr, name_ar, name_en, low_stock_threshold)").not("remaining_length_m", "is", null).not("status", "in", "(transformed,written_off)").order("remaining_length_m").limit(50),
-    supabase.from("damage_record").select("charged_tnd").gte("decided_at", monthStart).limit(1000),
-  ]);
-  const name = (x: Named | null | undefined) => (x ? nameOf(x, locale) : "—");
-  const prog = new Map((progress ?? []).map((p) => [p.event_id, p]));
-  const total = (stock ?? []).reduce((s, x) => s + (x.total ?? 0), 0);
-  const out = (stock ?? []).reduce((s, x) => s + (x.out_now ?? 0), 0);
-  const low = (rolls ?? []).filter((r) => r.item_type?.low_stock_threshold != null && (r.remaining_length_m ?? 0) < r.item_type.low_stock_threshold);
+  const me = await caller(locale);
+  const { map, total, out, service, damages, review, events, toReview, rolls: low } = await dashboard(me);
+  const name = (x: Named) => nameOf(x, locale);
   const t = await getTranslations("dashboard");
   const ev = await getTranslations("event");
   const z = await getTranslations("zones");
@@ -43,20 +28,20 @@ export default async function Dashboard({ params }: { params: Promise<{ locale: 
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
         <KpiTile label={t("kpiStock")} value={total} />
-        <KpiTile label={t("kpiOut")} value={out} badge={{ tone: "blue", text: t("kpiOutBadge", { n: (events ?? []).filter((e) => e.status === "dispatched").length }) }} />
-        <KpiTile label={t("kpiService")} value={inInspection.count ?? 0} />
-        <KpiTile label={t("kpiDamages")} value={(charges ?? []).reduce((s, c) => s + (c.charged_tnd ?? 0), 0)} unit="TND" />
+        <KpiTile label={t("kpiOut")} value={out} badge={{ tone: "blue", text: t("kpiOutBadge", { n: events.filter((e) => e.status === "dispatched").length }) }} />
+        <KpiTile label={t("kpiService")} value={service} />
+        <KpiTile label={t("kpiDamages")} value={damages} unit="TND" />
         <KpiTile label={t("kpiOccupancy")} value={map.occupancy} unit="%" />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2" title={t("eventsTitle")} action={<Link href="/events" className="text-[12.5px] font-semibold text-primary">{t("seeAll")}</Link>} pad={false}>
-          {!events?.length ? (
+          {!events.length ? (
             <EmptyState title={ev("noneTitle")} hint={ev("noneHint")} />
           ) : (
             <ul className="divide-y divide-border border-t border-border">
               {events.map((e) => {
-                const p = prog.get(e.id);
+                const p = e.progress;
                 const back = e.status === "dispatched" || e.status === "returned";
                 return (
                   <li key={e.id}>
@@ -71,9 +56,9 @@ export default async function Dashboard({ params }: { params: Promise<{ locale: 
                         </div>
                       </div>
                       <div className="hidden md:block">
-                        <Progress value={back ? (p?.returned ?? 0) : (p?.picked ?? 0)} max={back ? (p?.dispatched ?? 0) : (p?.reserved ?? 0)} />
+                        <Progress value={back ? p.returned : p.picked} max={back ? p.dispatched : p.reserved} />
                         <div className="mt-1 text-[12px] tabular-nums text-faint">
-                          {back ? t("returned", { done: p?.returned ?? 0, total: p?.dispatched ?? 0 }) : t("picked", { done: p?.picked ?? 0, total: p?.reserved ?? 0 })}
+                          {back ? t("returned", { done: p.returned, total: p.dispatched }) : t("picked", { done: p.picked, total: p.reserved })}
                         </div>
                       </div>
                       <StatusPill tone={EVENT_TONE[e.status]} className="justify-self-start">{ev(`statusOf.${e.status}`)}</StatusPill>
@@ -89,14 +74,14 @@ export default async function Dashboard({ params }: { params: Promise<{ locale: 
         <div className="grid content-start gap-4">
           <Card title={t("reviewTitle")}>
             <div className="flex items-baseline gap-2">
-              <span className="text-kpi tabular-nums">{toReview ?? 0}</span>
+              <span className="text-kpi tabular-nums">{review}</span>
               <span className="text-muted">{t("reviewWaiting")}</span>
             </div>
             <ul className="mt-3 space-y-2">
-              {(provisional ?? []).map((i) => (
+              {toReview.map((i) => (
                 <li key={i.id} className="flex items-center gap-2">
-                  <span className="code text-muted">{i.unit?.code}</span>
-                  <span className="min-w-0 flex-1 truncate" dir="auto">{name(i.unit?.item_type)}</span>
+                  <span className="code text-muted">{i.unit.code}</span>
+                  <span className="min-w-0 flex-1 truncate" dir="auto">{name(i.unit.item_type)}</span>
                   <GradeBadge grade={i.grade_before} variant="letter" />
                   <span className="inline-block text-faint rtl:-scale-x-100">→</span>
                   <GradeBadge grade={i.grade_after} variant="letter" provisional />
@@ -115,10 +100,10 @@ export default async function Dashboard({ params }: { params: Promise<{ locale: 
                   <li key={r.code}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate" dir="auto">{name(r.item_type)}</span>
-                      <span className="tabular-nums font-semibold">{t("metersLeft", { m: num(r.remaining_length_m ?? 0, 1) })}</span>
+                      <span className="tabular-nums font-semibold">{t("metersLeft", { m: num(r.remaining_length_m, 1) })}</span>
                     </div>
-                    <Progress className="mt-1.5" value={r.remaining_length_m ?? 0} max={r.item_type!.low_stock_threshold! * 2} tone="red" />
-                    <div className="mt-1 text-[12px] text-faint">{t("threshold", { m: r.item_type!.low_stock_threshold! })}</div>
+                    <Progress className="mt-1.5" value={r.remaining_length_m} max={r.low_stock_threshold * 2} tone="red" />
+                    <div className="mt-1 text-[12px] text-faint">{t("threshold", { m: r.low_stock_threshold })}</div>
                   </li>
                 ))}
               </ul>

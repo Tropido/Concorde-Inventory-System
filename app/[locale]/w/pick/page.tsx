@@ -5,26 +5,23 @@ import { EmptyState, Progress, StatusPill, btn, cn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
 import { nameOf } from "@/lib/data";
 import { day, shortLoc } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { eventsToPick, pickList } from "@/lib/server/queries";
 
 export default async function PickPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ event?: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
   const { event: code } = await searchParams;
-  const supabase = await createClient();
+  const me = await caller(locale);
   const t = await getTranslations("worker.pick");
 
   if (!code) {
-    const [{ data: events }, { data: progress }] = await Promise.all([
-      supabase.from("event").select("id, code, name, city, out_date, status").in("status", ["reservation", "picking"]).order("out_date").limit(50),
-      supabase.from("event_progress").select("*").limit(1000),
-    ]);
-    const prog = new Map((progress ?? []).map((p) => [p.event_id, p]));
+    const events = await eventsToPick(me);
     return (
       <>
         <MobileHeader title={t("title")} />
         <div className="flex-1 px-4 pt-4">
-          {!events?.length ? (
+          {!events.length ? (
             <EmptyState title={t("noneTitle")} hint={t("noneHint")} />
           ) : (
             <ul className="space-y-3">
@@ -35,8 +32,8 @@ export default async function PickPage({ params, searchParams }: { params: Promi
                       <span className="block truncate text-[17px] font-bold">{e.name}</span>
                       <span className="block text-[13.5px] text-muted">{t("sub", { city: e.city ?? "—", date: day(e.out_date, locale) })}</span>
                       <span className="mt-2 flex items-center gap-2">
-                        <Progress className="flex-1" value={prog.get(e.id)?.picked ?? 0} max={prog.get(e.id)?.reserved ?? 0} />
-                        <span className="text-[12px] tabular-nums text-faint">{prog.get(e.id)?.picked ?? 0}/{prog.get(e.id)?.reserved ?? 0}</span>
+                        <Progress className="flex-1" value={e.progress.picked} max={e.progress.reserved} />
+                        <span className="text-[12px] tabular-nums text-faint">{e.progress.picked}/{e.progress.reserved}</span>
                       </span>
                     </span>
                     <ChevronRight className="size-5 shrink-0 text-faint rtl:-scale-x-100" aria-hidden />
@@ -50,26 +47,19 @@ export default async function PickPage({ params, searchParams }: { params: Promi
     );
   }
 
-  const { data: e } = await supabase.from("event").select("id, code, name, city, out_date, status, client(rank_rule(max_grade))").eq("code", code.toUpperCase()).maybeSingle();
-  if (!e) return <><MobileHeader title={t("title")} back="/w/pick" /><div className="flex-1 pt-10"><EmptyState title={t("noneTitle")} hint={t("noneHint")} /></div></>;
-  const { data: lines } = await supabase.from("reservation_line").select("item_type_id, quantity, item_type(name_fr, name_ar, name_en, home:home_location_id(code))").eq("event_id", e.id);
-  const typeIds = (lines ?? []).map((l) => l.item_type_id);
-  const [{ data: picked }, { data: stock }] = await Promise.all([
-    supabase.from("unit").select("item_type_id, status").eq("event_id", e.id).limit(1000),
-    // Where the pickable units of each line sit right now (confirmed, in a grade the client's rank accepts).
-    supabase.from("unit").select("item_type_id, location:location_id(code)").in("item_type_id", typeIds).eq("status", "available").eq("grade_provisional", false).lte("grade", e.client.rank_rule.max_grade).limit(1000),
-  ]);
+  const list = await pickList(me, code);
+  if (!list) return <><MobileHeader title={t("title")} back="/w/pick" /><div className="flex-1 pt-10"><EmptyState title={t("noneTitle")} hint={t("noneHint")} /></div></>;
+  const { event: e, lines, picked, stock } = list;
   const where = (typeId: string, home?: string | null) => {
-    const counts = new Map<string, number>();
-    (stock ?? []).filter((u) => u.item_type_id === typeId && u.location?.code.split("-").length === 5).forEach((u) => counts.set(u.location!.code, (counts.get(u.location!.code) ?? 0) + 1));
-    return (home && counts.has(home) ? home : [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]) ?? null;
+    const at = stock.filter((s) => s.item_type_id === typeId); // most units first
+    return at.find((s) => s.code === home)?.code ?? at[0]?.code ?? null;
   };
-  const rows = (lines ?? [])
+  const rows = lines
     .map((l) => ({
       id: l.item_type_id,
-      name: l.item_type ? nameOf(l.item_type, locale) : "—",
-      slot: where(l.item_type_id, l.item_type?.home?.code),
-      done: (picked ?? []).filter((u) => u.item_type_id === l.item_type_id).length,
+      name: nameOf(l.item_type, locale),
+      slot: where(l.item_type_id, l.item_type.home?.code),
+      done: picked.filter((u) => u.item_type_id === l.item_type_id).length,
       total: l.quantity,
     }))
     // Route order: by slot code, so the walk goes zone by zone, rack by rack.
@@ -77,7 +67,7 @@ export default async function PickPage({ params, searchParams }: { params: Promi
   const done = rows.reduce((s, r) => s + Math.min(r.done, r.total), 0);
   const total = rows.reduce((s, r) => s + r.total, 0);
   const next = rows.find((r) => r.done < r.total)?.id;
-  const loaded = (picked ?? []).filter((u) => u.status === "on_event").length;
+  const loaded = picked.filter((u) => u.status === "on_event").length;
   const open = e.status === "reservation" || e.status === "picking";
 
   return (

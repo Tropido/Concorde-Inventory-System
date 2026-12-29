@@ -14,16 +14,13 @@
     "typecheck": "tsc --noEmit",
     "clean": "node -e \"for (const p of ['.next', 'out', 'tsconfig.tsbuildinfo']) require('fs').rmSync(p, { recursive: true, force: true })\"",
     "test": "node --test \"lib/*.test.ts\" \"lib/server/*.test.mjs\" \"scripts/migrate/*.test.mjs\"",
-    "db:push": "node --env-file=.env.local scripts/db.mjs db push --yes",
-    "db:seed": "node --env-file=.env.local scripts/db.mjs db push --include-seed --yes",
-    "db:query": "node --env-file=.env.local scripts/db.mjs db query",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "db:query": "wrangler d1 execute concorde-inventory-test --remote --command",
     "user:create": "node scripts/create-user.mjs",
     "db:types": "node scripts/db-types.mjs"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.2",
-    "@supabase/ssr": "0.12.7",
-    "@supabase/supabase-js": "2.117.2",
     "barcode-detector": "3.2.5",
     "bcryptjs": "^3.0.3",
     "better-auth": "^1.7.32",
@@ -47,7 +44,6 @@
     "miniflare": "^5.20261217.1",
     "pg": "^8.23.1",
     "playwright": "^1.65.2",
-    "supabase": "2.119.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.7.2",
     "wrangler": "^4.177.0"

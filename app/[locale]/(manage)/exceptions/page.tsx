@@ -6,40 +6,36 @@ import { Link } from "@/i18n/routing";
 import { resolveException } from "@/lib/actions";
 import { nameOf, type Named } from "@/lib/data";
 import { day, shortLoc, time } from "@/lib/format";
-import { createClient, getStaff } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { exceptions } from "@/lib/server/queries";
 
-const NAME = "code, item_type(name_fr, name_ar, name_en)";
 const KINDS = ["put_away", "pick", "dispatch", "return"] as const;
 
 /** What the team lead has to settle: scans refused after the fact, count differences, units that did not come back. */
 export default async function ExceptionsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const supabase = await createClient();
-  const staff = await getStaff();
-  const [{ data: open }, { data: late }, { data: missing }] = await Promise.all([
-    supabase.from("scan_exception").select("id, kind, unit_code, detail, reason, happened_at, by:reported_by(full_name)").is("resolved_at", null).order("created_at", { ascending: false }).limit(200),
-    supabase.from("unit").select(`${NAME}, event:event_id!inner(name, code, return_date)`).eq("status", "on_event").lt("event.return_date", new Date().toISOString().slice(0, 10)).order("code").limit(200),
-    supabase.from("unit").select(`${NAME}, event:event_id(name, code)`).eq("status", "missing").order("code").limit(200),
-  ]);
+  const me = await caller(locale);
+  const { me: staff } = me;
+  const { open, late, missing } = await exceptions(me);
   const t = await getTranslations("exceptions");
   const u = await getTranslations("unit");
   const e = await getTranslations("errors");
-  const canLead = ["admin", "manager", "team_lead"].includes(staff?.role ?? "");
-  const name = (x: Named | null) => (x ? nameOf(x, locale) : "");
+  const canLead = ["admin", "manager", "team_lead"].includes(staff.role);
+  const name = (x: Named) => nameOf(x, locale);
   const unitLink = (code: string) => <Link href={`/units/${code}`} className="code font-semibold hover:text-primary">{code}</Link>;
 
   return (
     <>
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
       <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-3">
-        <KpiTile label={t("openTitle")} value={open?.length ?? 0} />
-        <KpiTile label={t("lateTitle")} value={late?.length ?? 0} />
-        <KpiTile label={t("missingTitle")} value={missing?.length ?? 0} />
+        <KpiTile label={t("openTitle")} value={open.length} />
+        <KpiTile label={t("lateTitle")} value={late.length} />
+        <KpiTile label={t("missingTitle")} value={missing.length} />
       </div>
       <div className="grid gap-4">
         <Card title={t("openTitle")} pad={false}>
-          {!open?.length ? (
+          {!open.length ? (
             <EmptyState title={t("noneTitle")} hint={t("noneHint")} />
           ) : (
             <ul className="divide-y divide-border border-t border-border">
@@ -76,7 +72,7 @@ export default async function ExceptionsPage({ params }: { params: Promise<{ loc
 
         {([["late", late], ["missing", missing]] as const).map(([key, rows]) => (
           <Card key={key} title={t(`${key}Title`)} pad={false}>
-            {!rows?.length ? (
+            {!rows.length ? (
               <p className="px-5 pb-5 text-muted">{t(`${key}None`)}</p>
             ) : (
               <ul className="divide-y divide-border border-t border-border">

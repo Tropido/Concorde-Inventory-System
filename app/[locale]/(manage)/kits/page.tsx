@@ -3,20 +3,18 @@ import { ActionForm } from "@/components/action-form";
 import { Card, EmptyState, PageHeader, btn, field } from "@/components/ui";
 import { addKit, archiveKit, setKitLine } from "@/lib/actions";
 import { nameOf, type Named } from "@/lib/data";
-import { createClient, getStaff } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { kits as allKits, rentableTypes } from "@/lib/server/queries";
 
 /** Kits: named sets of item types, reserved in one go from an event page. */
 export default async function KitsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const supabase = await createClient();
-  const staff = await getStaff();
-  const [{ data: kits }, { data: types }] = await Promise.all([
-    supabase.from("kit").select("id, name_fr, name_ar, name_en, kit_line(item_type_id, quantity, item_type(name_fr, name_ar, name_en))").eq("archived", false).order("name_fr"),
-    supabase.from("item_type").select("id, name_fr, name_ar, name_en").eq("archived", false).eq("consumable", false).order("name_fr"),
-  ]);
+  const me = await caller(locale);
+  const { me: staff } = me;
+  const [kits, types] = await Promise.all([allKits(me), rentableTypes(me)]);
   const t = await getTranslations("kits");
-  const canManage = ["admin", "manager"].includes(staff?.role ?? "");
+  const canManage = ["admin", "manager"].includes(staff.role);
   const name = (x: Named) => nameOf(x, locale);
 
   return (
@@ -31,7 +29,7 @@ export default async function KitsPage({ params }: { params: Promise<{ locale: s
           </ActionForm>
         </Card>
       )}
-      {!kits?.length ? (
+      {!kits.length ? (
         <Card><EmptyState title={t("noneTitle")} hint={t("noneHint")} /></Card>
       ) : (
         <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -71,7 +69,7 @@ export default async function KitsPage({ params }: { params: Promise<{ locale: s
                   <input type="hidden" name="kit" value={k.id} />
                   <select name="item" required aria-label={t("addItem")} defaultValue="" className={field("md", "min-w-0 flex-1 basis-40")}>
                     <option value="" disabled>{t("addItem")}</option>
-                    {(types ?? []).filter((x) => !k.kit_line.some((l) => l.item_type_id === x.id)).map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}
+                    {types.filter((x) => !k.kit_line.some((l) => l.item_type_id === x.id)).map((x) => <option key={x.id} value={x.id}>{name(x)}</option>)}
                   </select>
                   <input name="quantity" type="number" min={1} max={5000} required defaultValue={1} aria-label={t("quantity")} className={field("md", "w-20 tabular-nums")} />
                   <button type="submit" className={btn("secondary")}>{t("add")}</button>

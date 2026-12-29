@@ -7,9 +7,9 @@ import { Link, useRouter } from "@/i18n/routing";
 import { Busy, StatusPill, btn, cn, field } from "@/components/ui";
 import { createUser, receive, setUser } from "@/lib/actions";
 import { GRADES, PASSWORD_MIN, type Grade } from "@/lib/data";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Row } from "@/lib/server/schema";
 
-type Role = Database["public"]["Enums"]["app_role"];
+type Role = Row["app_user"]["role"];
 const ROLES: Role[] = ["admin", "manager", "team_lead", "worker", "viewer"];
 
 /** Catalogue: creates labelled units of an item type at reception. */

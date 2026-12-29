@@ -5,7 +5,8 @@ import { LabelPreview } from "@/components/label-preview";
 import { EmptyState, PageHeader, cn } from "@/components/ui";
 import { extractCode } from "@/lib/scan";
 import type { LabelFormat } from "@/lib/scanner-prefs";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { labelNames } from "@/lib/server/queries";
 
 const FORMATS: LabelFormat[] = ["dual-70x35", "dual-50x25", "qr-50x25"];
 
@@ -26,14 +27,8 @@ export default async function LabelsPage({
     .map((c) => extractCode(c))
     .filter((c): c is string => !!c)
     .slice(0, 200);
-  const supabase = await createClient();
-  const [{ data: ce }, { data: loc }] = codes.length
-    ? await Promise.all([
-        supabase.from("unit").select("code, item_type(name_fr)").in("code", codes).order("code"),
-        supabase.from("location").select("code, name").in("code", codes).order("code"),
-      ])
-    : [{ data: [] }, { data: [] }];
-  const units = [...(ce ?? []).map((u) => ({ code: u.code, name: u.item_type?.name_fr ?? "" })), ...(loc ?? []).map((l) => ({ code: l.code, name: l.name ?? "" }))];
+  const me = await caller(locale);
+  const units = codes.length ? await labelNames(me, codes) : [];
   const t = await getTranslations("labels");
   const rawCodes = codes.join(",");
 

@@ -1,8 +1,9 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Scanner } from "@/components/scanner";
 import { nameOf } from "@/lib/data";
-import { suggestSlot, unitByCode } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
+import { suggestSlot } from "@/lib/server/movements";
+import { caller } from "@/lib/server/context";
+import { eventByCode, unitByCode } from "@/lib/server/queries";
 
 const MODES = ["pick", "dispatch", "return"] as const;
 
@@ -29,13 +30,13 @@ export default async function ScanPage({
     return <Scanner key="consume" forward={{ href: "/w/consume", title: t("askTitle"), back: "/w/consume" }} />;
   }
 
-  const supabase = await createClient();
+  const me = await caller(locale);
 
   // ?mode=pick|dispatch|return: every unit scan is recorded at once (pick list, truck, return dock).
   const kind = MODES.find((m) => m === mode);
   if (kind) {
     const t = await getTranslations("worker.scan");
-    const { data: e } = event ? await supabase.from("event").select("code, name").eq("code", event.toUpperCase()).maybeSingle() : { data: null };
+    const e = event ? await eventByCode(me, event) : null;
     return (
       <Scanner
         key={`${kind}${e?.code}`}
@@ -47,9 +48,9 @@ export default async function ScanPage({
   // ?unit=… is the second half of a put-away: the next scan must be a slot.
   let target;
   if (unitCode) {
-    const unit = await unitByCode(supabase, unitCode);
-    if (unit?.item_type) {
-      target = { code: unit.code, name: nameOf(unit.item_type, locale), suggested: await suggestSlot(supabase, unit.id) };
+    const unit = await unitByCode(me, unitCode);
+    if (unit) {
+      target = { code: unit.code, name: nameOf(unit.item_type, locale), suggested: await suggestSlot(me, unit.id) };
     }
   }
   return <Scanner key={unitCode ?? done ?? "scan"} target={target} done={done && slot ? { unit: done, slot } : undefined} />;

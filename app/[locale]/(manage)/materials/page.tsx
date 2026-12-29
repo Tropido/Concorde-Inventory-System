@@ -4,7 +4,8 @@ import { Link } from "@/i18n/routing";
 import { Card, EmptyState, GradeBadge, PageHeader, Progress, StatusPill, btn, cn, field as fieldStyle } from "@/components/ui";
 import { num, nameOf, type Named } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { materials as stockOf, piecesFor } from "@/lib/server/queries";
 
 const field = fieldStyle("md", "w-full");
 const int = (v: string | undefined, fallback: number) => Math.max(0, Math.round(Number(v)) || fallback);
@@ -20,43 +21,21 @@ export default async function MaterialsPage({
   const { locale } = await params;
   setRequestLocale(locale);
   const q = await searchParams;
-  const supabase = await createClient();
+  const me = await caller(locale);
   const name = (x: Named) => nameOf(x, locale);
 
-  const [{ data: types }, { data: stock }, { data: rolls }] = await Promise.all([
-    supabase.from("item_type").select("id, name_fr, name_ar, name_en, tracking_mode, thickness_mm, item_category(id, name_fr, name_ar, name_en)").in("tracking_mode", ["material", "roll"]).order("name_fr"),
-    supabase.from("item_stock").select("item_type_id, total"),
-    supabase.from("unit").select("item_type_id, remaining_length_m").not("remaining_length_m", "is", null).not("status", "in", "(transformed,written_off)").limit(1000),
-  ]);
-  const materials = (types ?? []).filter((x) => x.tracking_mode === "material" && x.item_category);
-  const categories = [...new Map(materials.map((x) => [x.item_category!.id, x.item_category!])).values()];
+  const types = await stockOf(me);
+  const materials = types.filter((x) => x.tracking_mode === "material");
+  const categories = [...new Map(materials.map((x) => [x.item_category.id, x.item_category])).values()];
   const thicknesses = [...new Set(materials.map((x) => x.thickness_mm).filter((x): x is number => x != null))].sort((a, b) => a - b);
   const cat = categories.find((c) => c.id === q.cat) ?? categories[0];
   const L = int(q.l, 400), W = int(q.w, 300), qty = Math.max(1, int(q.qty, 1));
   const th = thicknesses.find((x) => String(x) === q.th);
 
-  let pieces = supabase
-    .from("unit")
-    .select("code, grade, length_mm, width_mm, thickness_mm, is_offcut, location:location_id(code), item_type!inner(name_fr, name_ar, name_en, category_id, tracking_mode)")
-    .eq("status", "available")
-    .eq("grade_provisional", false)
-    .lte("grade", "C")
-    .eq("item_type.tracking_mode", "material")
-    .eq("item_type.category_id", cat?.id ?? "00000000-0000-0000-0000-000000000000")
-    // Either orientation fits.
-    .or(`and(length_mm.gte.${Math.max(L, W)},width_mm.gte.${Math.min(L, W)}),and(length_mm.gte.${Math.min(L, W)},width_mm.gte.${Math.max(L, W)})`)
-    // shortcut: the 500 smallest-by-length matches are read, then sorted by area; add an area column if a category outgrows that.
-    .order("length_mm")
-    .order("width_mm")
-    .limit(500);
-  if (th) pieces = pieces.eq("thickness_mm", th);
-  const { data: found } = await pieces;
-  const sorted = (found ?? []).sort((a, b) => a.length_mm! * a.width_mm! - b.length_mm! * b.width_mm!);
+  const sorted = await piecesFor(me, cat?.id ?? null, L, W, th ?? null);
   const shown = sorted.slice(0, Math.max(qty, 12));
   const covered = Math.min(sorted.length, qty);
-  const scale = 150 / Math.max(L, W, ...shown.map((p) => Math.max(p.length_mm!, p.width_mm!)));
-  const total = new Map((stock ?? []).map((s) => [s.item_type_id, s.total ?? 0]));
-  const meters = (id: string) => (rolls ?? []).filter((r) => r.item_type_id === id).reduce((s, r) => s + (r.remaining_length_m ?? 0), 0);
+  const scale = 150 / Math.max(L, W, ...shown.map((p) => Math.max(p.length_mm, p.width_mm)));
   const t = await getTranslations("materials");
 
   return (
@@ -99,7 +78,7 @@ export default async function MaterialsPage({
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {shown.map((p, i) => {
-                  const long = Math.max(p.length_mm!, p.width_mm!), short = Math.min(p.length_mm!, p.width_mm!);
+                  const long = Math.max(p.length_mm, p.width_mm), short = Math.min(p.length_mm, p.width_mm);
                   return (
                     <li key={p.code} className={cn("rounded-card border p-3", i < covered ? "border-primary/40 bg-surface" : "border-border bg-bg/60 opacity-75")}>
                       <div className="flex items-center justify-between gap-2">
@@ -112,7 +91,7 @@ export default async function MaterialsPage({
                       </svg>
                       <div className="font-semibold tabular-nums" dir="ltr">{long} × {short}{p.thickness_mm ? ` × ${p.thickness_mm}` : ""} mm</div>
                       <div className="truncate text-[12.5px] text-faint" dir="auto">{p.is_offcut ? `${t("offcut")} · ` : ""}{name(p.item_type)}</div>
-                      <div className="code text-[11.5px] text-muted">{p.location ? shortLoc(p.location.code) : ""}</div>
+                      <div className="code text-[11.5px] text-muted">{shortLoc(p.location.code)}</div>
                     </li>
                   );
                 })}
@@ -130,16 +109,16 @@ export default async function MaterialsPage({
             {materials.map((x) => (
               <li key={x.id} className="flex justify-between gap-2">
                 <span className="truncate text-muted" dir="auto">{name(x)}</span>
-                <span className="font-semibold tabular-nums">{num(total.get(x.id) ?? 0)}</span>
+                <span className="font-semibold tabular-nums">{num(x.total)}</span>
               </li>
             ))}
           </ul>
           <div className="label mb-1.5 mt-4">{t("g.rolls")}</div>
           <ul className="space-y-1.5">
-            {(types ?? []).filter((x) => x.tracking_mode === "roll").map((x) => (
+            {types.filter((x) => x.tracking_mode === "roll").map((x) => (
               <li key={x.id} className="flex justify-between gap-2">
                 <span className="truncate text-muted" dir="auto">{name(x)}</span>
-                <span className="font-semibold tabular-nums">{num(meters(x.id), 1)} m</span>
+                <span className="font-semibold tabular-nums">{num(x.meters, 1)} m</span>
               </li>
             ))}
           </ul>

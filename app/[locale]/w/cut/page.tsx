@@ -6,7 +6,8 @@ import { btn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
 import { nameOf, type Named } from "@/lib/data";
 import { extractCode } from "@/lib/scan";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { pieceToCut } from "@/lib/server/queries";
 
 /** Step 1 asks for the parent piece's code (typed or sent by the gun); ?code=… opens the wizard. */
 export default async function CutPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ code?: string }> }) {
@@ -16,30 +17,24 @@ export default async function CutPage({ params, searchParams }: { params: Promis
   const code = raw ? extractCode(raw) : null;
   const t = await getTranslations("worker.cut");
   const e = await getTranslations("errors");
-  const supabase = await createClient();
+  const me = await caller(locale);
   const name = (x: Named) => nameOf(x, locale);
 
-  const { data: u } = code
-    ? await supabase
-        .from("unit")
-        .select("code, grade, grade_provisional, status, length_mm, width_mm, thickness_mm, item_type(id, name_fr, name_ar, name_en, category_id, tracking_mode, length_mm, width_mm, thickness_mm, item_category(cut_margin_mm, kerf_mm))")
-        .eq("code", code)
-        .maybeSingle()
-    : { data: null };
+  const piece = code ? await pieceToCut(me, code) : null;
+  const u = piece?.unit;
   const type = u?.item_type;
   const L = u?.length_mm ?? type?.length_mm;
   const W = u?.width_mm ?? type?.width_mm;
   // Same refusals as the database (cut_unit), shown before the worker plans anything.
   const problem = !raw ? null : !u || !type ? "unknownUnit" : type.tracking_mode !== "material" || !L || !W ? "notMaterial" : u.grade_provisional ? "provisional" : !["available", "in_inspection"].includes(u.status) ? "notAvailable" : null;
 
-  if (u && type && L && W && !problem) {
-    const { data: types } = await supabase.from("item_type").select("id, name_fr, name_ar, name_en, length_mm, width_mm").eq("category_id", type.category_id).eq("tracking_mode", "material").order("name_fr");
+  if (piece && u && type && L && W && !problem) {
     return (
       <CutWizard
         key={u.code}
         parent={{ code: u.code, name: name(type), typeId: type.id, l: Math.max(L, W), w: Math.min(L, W), t: u.thickness_mm ?? type.thickness_mm, grade: u.grade }}
-        types={(types ?? []).map((x) => ({ id: x.id, name: name(x), l: x.length_mm, w: x.width_mm }))}
-        defaults={{ margin: type.item_category?.cut_margin_mm ?? 10, kerf: Number(type.item_category?.kerf_mm ?? 0) }}
+        types={piece.types.map((x) => ({ id: x.id, name: name(x), l: x.length_mm, w: x.width_mm }))}
+        defaults={{ margin: type.item_category.cut_margin_mm, kerf: type.item_category.kerf_mm }}
       />
     );
   }

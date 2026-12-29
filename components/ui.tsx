@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Grade, Tag, Tone } from "@/lib/data";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Row } from "@/lib/server/schema";
 import { AnimatedNumber } from "@/components/motion";
 import { ProductVisual } from "@/components/product-visual";
 
@@ -507,7 +507,7 @@ export function FamilyNode({
 
 /* ---------- Timeline item: icon by movement kind ---------- */
 
-export type MoveKind = Database["public"]["Enums"]["movement_kind"] | "inspect";
+export type MoveKind = Row["movement"]["kind"] | "inspect";
 const MOVE_ICON: Record<MoveKind, typeof Inbox> = {
   receive: PackagePlus,
   put_away: PackageCheck,

@@ -1,5 +1,5 @@
 // Sample content from the design (invented, consistent across screens).
-// ponytail: static fixtures until the Supabase schema lands in Phase 1; pages read from here only.
+// Fixed lists and small display helpers shared by the server and the screens.
 
 export type Grade = "A" | "B" | "C" | "D" | "E" | "F";
 export type Tone = "green" | "amber" | "red" | "blue" | "neutral";

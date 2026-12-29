@@ -6,54 +6,24 @@ import { RackView, type RackSlot, type Waiting } from "@/components/rack-view";
 import { PageHeader } from "@/components/ui";
 import { GRADES, type Grade, nameOf, type Named } from "@/lib/data";
 import { day, shortLoc, time } from "@/lib/format";
-import { suggestSlot } from "@/lib/queries";
+import { suggestSlot } from "@/lib/server/movements";
 import { verdict } from "@/lib/scan";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { atReception, rack as rackOf, rackCodes } from "@/lib/server/queries";
 
 export default async function RacksPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ rack?: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
   const { rack: rackCode = "LOC-A-R03" } = await searchParams;
-  const supabase = await createClient();
-  const name = (x: Named | null) => (x ? nameOf(x, locale) : "—");
+  const me = await caller(locale);
+  const name = (x: Named) => nameOf(x, locale);
 
-  // Two independent chains run side by side: this rack's slots and contents, and the units waiting at
-  // reception with their suggested slots. Each round trip to the database is paid once, not in a row.
-  const rackChain = async () => {
-    const { data: rack } = await supabase.from("location").select("id, code, zone:parent_id(segment, name)").eq("code", rackCode).eq("kind", "rack").maybeSingle();
-    if (!rack) return null;
-    const { data: levels } = await supabase.from("location").select("id, segment").eq("parent_id", rack.id);
-    const { data: slotRows } = await supabase
-      .from("location")
-      .select("id, code, segment, capacity, parent_id")
-      .in("parent_id", (levels ?? []).map((l) => l.id));
-    const slotIds = (slotRows ?? []).map((s) => s.id);
-    const [{ data: units }, { data: activity }] = await Promise.all([
-      supabase
-        .from("unit")
-        .select("code, grade, location_id, item_type_id, item_type(name_fr, name_ar, name_en)")
-        .in("location_id", slotIds)
-        .not("status", "in", "(transformed,written_off)")
-        .order("code"),
-      supabase
-        .from("movement")
-        .select("id, kind, server_time, unit:unit_id(code), to:to_location_id(code), user:user_id(full_name)")
-        .or(`to_location_id.in.(${slotIds.join(",")}),from_location_id.in.(${slotIds.join(",")})`)
-        .order("server_time", { ascending: false })
-        .limit(5),
-    ]);
-    return { rack, levels, slotRows, units, activity };
-  };
+  // This rack, and the units waiting at reception with their suggested slots, side by side.
   // Units at reception that may go on a shelf, grouped by item and grade, each group with a suggested slot.
   const waitingChain = async (): Promise<Waiting[]> => {
-    const { data: waitingUnits } = await supabase
-      .from("unit")
-      .select("id, code, grade, grade_provisional, status, item_type_id, item_type(name_fr, name_ar, name_en), location:location_id!inner(code)")
-      .eq("location.code", "LOC-RECEPTION")
-      .order("code")
-      .limit(300);
-    const groups = new Map<string, { units: NonNullable<typeof waitingUnits> }>();
-    (waitingUnits ?? [])
+    const waitingUnits = await atReception(me);
+    const groups = new Map<string, { units: typeof waitingUnits }>();
+    waitingUnits
       .filter((u) => verdict(u) === "ok")
       .forEach((u) => {
         const key = `${u.item_type_id}:${u.grade}`;
@@ -66,23 +36,19 @@ export default async function RacksPage({ params, searchParams }: { params: Prom
         name: name(g.units[0].item_type),
         grade: g.units[0].grade,
         codes: g.units.map((u) => u.code),
-        suggested: await suggestSlot(supabase, g.units[0].id),
+        suggested: await suggestSlot(me, g.units[0].id),
       })),
     );
   };
-  const [rackData, { data: racks }, waiting] = await Promise.all([
-    rackChain(),
-    supabase.from("location").select("code").eq("kind", "rack").order("code"),
-    waitingChain(),
-  ]);
+  const [rackData, racks, waiting] = await Promise.all([rackOf(me, rackCode), rackCodes(me), waitingChain()]);
   if (!rackData) notFound();
   const { rack, levels, slotRows, units, activity } = rackData;
 
   // ponytail: the drawing is the 3 levels × 4 slots rack of the design; other layouts need a second drawing.
-  const levelOf = new Map((levels ?? []).map((l) => [l.id, Number(l.segment.slice(1))]));
-  const slots: RackSlot[] = (slotRows ?? [])
+  const levelOf = new Map(levels.map((l) => [l.id, Number(l.segment.slice(1))]));
+  const slots: RackSlot[] = slotRows
     .map((s) => {
-      const here = (units ?? []).filter((u) => u.location_id === s.id);
+      const here = units.filter((u) => u.location_id === s.id);
       const byType = new Map<string, number>();
       here.forEach((u) => byType.set(u.item_type_id, (byType.get(u.item_type_id) ?? 0) + 1));
       const main = [...byType.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -104,7 +70,7 @@ export default async function RacksPage({ params, searchParams }: { params: Prom
 
   const t = await getTranslations("rack");
   const k = await getTranslations("unit.kind");
-  const zone = rack.zone as { segment: string; name: string | null } | null;
+  const { zone } = rack;
   return (
     <>
       <nav className="mb-2 flex items-center gap-1 text-[12.5px] text-faint" aria-label={t("breadcrumb")}>
@@ -118,13 +84,13 @@ export default async function RacksPage({ params, searchParams }: { params: Prom
       <RackView
         key={rack.code}
         rack={rack.code}
-        racks={(racks ?? []).map((r) => r.code)}
+        racks={racks}
         slots={slots}
         waiting={waiting}
-        activity={(activity ?? []).map((a) => ({
+        activity={activity.map((a) => ({
           id: a.id,
           kind: a.kind,
-          title: `${k(a.kind)} · ${a.unit?.code ?? ""}${a.to ? ` → ${shortLoc(a.to.code)}` : ""}`,
+          title: `${k(a.kind)} · ${a.unit.code}${a.to ? ` → ${shortLoc(a.to.code)}` : ""}`,
           meta: `${day(a.server_time, locale)} ${time(a.server_time)} · ${a.user?.full_name ?? t("system")}`,
         }))}
       />

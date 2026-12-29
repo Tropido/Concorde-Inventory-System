@@ -9,8 +9,8 @@ import { Card, PageHeader, Progress, StatusPill, Steps, btn, field } from "@/com
 import { reserveKit } from "@/lib/actions";
 import { EVENT_TONE, tnd, nameOf, type Named } from "@/lib/data";
 import { day } from "@/lib/format";
-import { availability } from "@/lib/queries";
-import { createClient, getStaff } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { eventPage } from "@/lib/server/queries";
 
 const STEPS = ["reservation", "availability", "allocation", "picking", "dispatch", "onEvent", "return", "inspection", "disposition", "closing"] as const;
 // Where each status sits on the ten-step lifecycle.
@@ -19,34 +19,25 @@ const STEP_OF = { reservation: 2, picking: 3, dispatched: 5, returned: 7, closed
 export default async function EventPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
   const { locale, id } = await params;
   setRequestLocale(locale);
-  const supabase = await createClient();
-  const { data: e } = await supabase.from("event").select("*, client(id, name, type, phone, rank, rank_rule(max_grade, premium))").eq("code", id.toUpperCase()).maybeSingle();
-  if (!e) notFound();
-  const staff = await getStaff();
-  const canManage = ["admin", "manager"].includes(staff?.role ?? "");
+  const me = await caller(locale);
+  const found = await eventPage(me, id);
+  if (!found) notFound();
+  const { event: e, lines: rows, types, progress, kits, free } = found;
+  const { me: staff } = me;
+  const canManage = ["admin", "manager"].includes(staff.role);
   const rule = e.client.rank_rule;
-  const [{ data: rows }, { data: types }, { data: picks }, { data: progress }, { data: kits }, free] = await Promise.all([
-    supabase.from("reservation_line").select("item_type_id, quantity").eq("event_id", e.id),
-    supabase.from("item_type").select("id, name_fr, name_ar, name_en, consumable, premium").order("name_fr"),
-    // shortcut: PostgREST returns at most 1,000 rows, so per-line counts cap there; move to a view for bigger events.
-    supabase.from("movement").select("unit_id, unit:unit_id(item_type_id)").eq("event_id", e.id).eq("kind", "pick").limit(1000),
-    supabase.from("event_progress").select("*").eq("event_id", e.id).maybeSingle(),
-    supabase.from("kit").select("id, name_fr, name_ar, name_en, kit_line(item_type_id, quantity)").eq("archived", false).order("name_fr"),
-    availability(supabase, e.out_date, e.return_date, rule.max_grade, e.id),
-  ]);
   const name = (x: Named) => nameOf(x, locale);
-  const typeOf = new Map((types ?? []).map((x) => [x.id, x]));
+  const typeOf = new Map(types.map((x) => [x.id, x]));
   // A premium line stays on the event when the client's rank is lowered later: it then shows as short.
   const blocked = (typeId: string) => !rule.premium && !!typeOf.get(typeId)?.premium;
   const freeOf = (typeId: string) => (blocked(typeId) ? 0 : (free.get(typeId) ?? 0));
-  const pickedOf = (typeId: string) => new Set((picks ?? []).filter((p) => p.unit?.item_type_id === typeId).map((p) => p.unit_id)).size;
-  const lines: Line[] = (rows ?? [])
-    .map((l) => ({ itemTypeId: l.item_type_id, name: typeOf.has(l.item_type_id) ? name(typeOf.get(l.item_type_id)!) : "—", quantity: l.quantity, picked: pickedOf(l.item_type_id), free: freeOf(l.item_type_id) }))
+  const lines: Line[] = rows
+    .map((l) => ({ itemTypeId: l.item_type_id, name: typeOf.has(l.item_type_id) ? name(typeOf.get(l.item_type_id)!) : "—", quantity: l.quantity, picked: l.picked, free: freeOf(l.item_type_id) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   // How many whole kits still fit: the scarcest component decides, after what the event already reserves.
   const kitFree = (k: { kit_line: { item_type_id: string; quantity: number }[] }) =>
-    Math.max(0, Math.min(...k.kit_line.map((l) => Math.floor((freeOf(l.item_type_id) - (rows?.find((r) => r.item_type_id === l.item_type_id)?.quantity ?? 0)) / l.quantity))));
-  const usableKits = (kits ?? []).filter((k) => k.kit_line.length > 0);
+    Math.max(0, Math.min(...k.kit_line.map((l) => Math.floor((freeOf(l.item_type_id) - (rows.find((r) => r.item_type_id === l.item_type_id)?.quantity ?? 0)) / l.quantity))));
+  const usableKits = kits.filter((k) => k.kit_line.length > 0);
   const short = lines.filter((l) => l.free < l.quantity);
   const open = e.status === "reservation" || e.status === "picking";
   const step = STEP_OF[e.status];
@@ -91,7 +82,7 @@ export default async function EventPage({ params }: { params: Promise<{ locale: 
             eventId={e.id}
             lines={lines}
             editable={open && canManage}
-            types={(types ?? []).filter((x) => !x.consumable).map((x) => ({ id: x.id, name: name(x), free: freeOf(x.id), premium: x.premium, blocked: blocked(x.id) }))}
+            types={types.filter((x) => !x.consumable).map((x) => ({ id: x.id, name: name(x), free: freeOf(x.id), premium: x.premium, blocked: blocked(x.id) }))}
           />
 
           {open && canManage && usableKits.length > 0 && (

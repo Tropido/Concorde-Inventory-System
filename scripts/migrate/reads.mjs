@@ -94,7 +94,7 @@ export async function readsAgree(w) {
     ...events.flatMap((code) => [
       [`eventByCode ${code}`, () => one("event", "code, name", `where code = '${code}'`), (c) => Q.eventByCode(c, code)],
       [`eventPage ${code}`, async () => {
-        const e = await one("event", "id, code, name, kind, venue, city, out_date, event_date, return_date, status, deposit_received_at, deposit_tnd, client(id, name, type, phone, rank, rank_rule(max_grade, premium))", `where code = '${code}'`);
+        const e = await one("event", "id, code, name, kind, venue, city, out_date, event_date, return_date, status, deposit_received_at, deposit_tnd, deposit_deducted_tnd, client(id, name, type, phone, rank, rank_rule(max_grade, premium))", `where code = '${code}'`);
         return {
           event: e,
           lines: (await from("reservation_line", `item_type_id, quantity, picked:id, ${TYPE}`, `where event_id = '${e.id}' order by (select name_fr from item_type where id = item_type_id)`)).map(async ({ item_type, ...l }) => ({
@@ -241,7 +241,7 @@ export async function readsAgree(w) {
   assert.deepEqual(wrong, []);
   // Every function of the file was compared here, and each one refuses visitors and suspended staff.
   const covered = new Set(cases.map(([what]) => what.split(" ")[0]));
-  const all = Object.keys(Q).filter((k) => !["damageEstimate", "photoUrl"].includes(k));
+  const all = Object.keys(Q).filter((k) => !["damageEstimate"].includes(k));
   assert.deepEqual(all.filter((k) => !covered.has(k)), []);
   for (const role of ["nobody", "inactive"]) {
     const c = await w.ctx(role);

@@ -5,17 +5,17 @@ import { EmptyState, btn } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
 import { nameOf } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
-import { unitByCode, unitById } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { inspectionQueue, unitByCode, unitById } from "@/lib/server/queries";
 
 /** Inspects ?code=… when given, otherwise the next returned unit nobody has inspected yet. */
 export default async function InspectPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ code?: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
   const { code } = await searchParams;
-  const supabase = await createClient();
-  const { data: queue } = await supabase.from("inspection_queue").select("unit_id, event_id").order("returned_at").limit(500);
-  const unit = code ? await unitByCode(supabase, code) : queue?.[0]?.unit_id ? await unitById(supabase, queue[0].unit_id) : null;
+  const me = await caller(locale);
+  const queue = await inspectionQueue(me);
+  const unit = code ? await unitByCode(me, code) : queue.length ? await unitById(me, queue[0].unit_id) : null;
 
   if (!unit) {
     const t = await getTranslations("worker.inspect");
@@ -31,19 +31,17 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
       </>
     );
   }
-  const eventId = queue?.find((q) => q.unit_id === unit.id)?.event_id;
-  const { data: event } = eventId ? await supabase.from("event").select("name").eq("id", eventId).maybeSingle() : { data: null };
   return (
     <InspectionForm
       key={unit.code}
       unit={{
         code: unit.code,
-        name: unit.item_type ? nameOf(unit.item_type, locale) : unit.code,
+        name: nameOf(unit.item_type, locale),
         grade: unit.grade,
-        location: unit.location ? shortLoc(unit.location.code) : "—",
+        location: shortLoc(unit.location.code),
       }}
-      context={event?.name ?? null}
-      left={queue?.length ?? 0}
+      context={queue.find((q) => q.unit_id === unit.id)?.event ?? null}
+      left={queue.length}
     />
   );
 }

@@ -39,5 +39,9 @@ export async function openFile(c: Ctx, key: string, ifNoneMatch: string | null) 
   if (!Object.hasOwn(FOLDERS, key.split("/")[0])) return null;
   return c.files.get(key, ifNoneMatch ? { onlyIf: { etagDoesNotMatch: ifNoneMatch.replace(/^W\//, "").replaceAll('"', "") } } : undefined);
 }
-/** Address of a stored file for the pages. */
-export const fileUrl = (folder: Folder, path: string) => `/api/files/${folder}/${path.split("/").map(encodeURIComponent).join("/")}`;
+/** Addresses of stored files for the pages, null for a path whose file is not there (some imported rows). */
+export async function fileUrls(c: Ctx, folder: Folder, paths: string[]): Promise<(string | null)[]> {
+  allow(c, "read");
+  return Promise.all(paths.map(async (path) => ((await c.files.head(`${folder}/${path}`)) ? fileUrl(folder, path) : null)));
+}
+const fileUrl = (folder: Folder, path: string) => `/api/files/${folder}/${path.split("/").map(encodeURIComponent).join("/")}`;

@@ -6,21 +6,22 @@ import { UnitCard } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
 import { nameOf } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
-import { nextAtReception, suggestSlot, unitByCode } from "@/lib/queries";
+import { suggestSlot } from "@/lib/server/movements";
 import { verdict } from "@/lib/scan";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { nextAtReception, unitByCode } from "@/lib/server/queries";
 
 export default async function ScanOk({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ code?: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
   const { code } = await searchParams;
-  const supabase = await createClient();
-  const unit = code ? await unitByCode(supabase, code) : await nextAtReception(supabase);
+  const me = await caller(locale);
+  const unit = code ? await unitByCode(me, code) : await nextAtReception(me);
   if (!unit && !code) return redirect({ href: "/w/scan", locale }); // nothing waiting at reception
   if (!unit || verdict(unit) !== "ok") return redirect({ href: `/w/scan/refused?code=${encodeURIComponent(code ?? "")}`, locale });
 
   const t = await getTranslations("worker.scan");
-  const suggested = await suggestSlot(supabase, unit.id);
+  const suggested = await suggestSlot(me, unit.id);
   const [zone, rack, level, slot] = suggested ? shortLoc(suggested).split("-") : [];
 
   return (

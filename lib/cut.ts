@@ -1,6 +1,6 @@
 /**
  * Cut plan geometry (mm). Pure functions, shared by the cut wizard, the unit page and the tests;
- * supabase/migrations/…_cut_plans.sql checks the same rules when a plan is saved.
+ * lib/server/cuts.ts checks the same rules when a plan is saved.
  *
  * Coordinates: x runs along the piece's length (l), y along its width (w), origin at the top-left
  * corner as drawn. Cuts are guillotine cuts: each one runs edge to edge of the piece it splits.

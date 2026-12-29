@@ -1,8 +1,7 @@
 import type { MapData } from "../../components/floor-map.tsx";
 import { addDays, availableUpTo } from "../availability.ts";
-import { GRADES, RANKS, TEST_ITEM_REF, type Grade, type Named } from "../data.ts";
+import { GRADES, RANKS, TEST_ITEM_REF, type Grade, type Named, type Rank, type Tag } from "../data.ts";
 import { allow, first, rows, stamp, type Ctx } from "./db.ts";
-import { fileUrl } from "./files.ts";
 import type { Json, Row } from "./schema.ts";
 
 // What the screens show. One function per screen or shared piece, each open to active staff only; the
@@ -157,7 +156,7 @@ const priced = (as: string) => `${names("t", as)}, t.replacement_value_millimes 
 export async function reviewQueue(c: Ctx) {
   allow(c, "read");
   const [waiting, reviewed] = await Promise.all([
-    rows<Pick<Inspection, "id" | "grade_before" | "grade_after" | "note"> & { damage_tags: Unit["damage_tags"]; photos: string[]; inspector: Person; event: { name: string } | null; unit: { code: string; item_type: Priced & Pick<ItemType, "tracking_mode"> } }>(c,
+    rows<Pick<Inspection, "id" | "grade_before" | "grade_after" | "note"> & { damage_tags: Tag[]; photos: string[]; inspector: Person; event: { name: string } | null; unit: { code: string; item_type: Priced & Pick<ItemType, "tracking_mode"> } }>(c,
       `select i.id, i.grade_before, i.grade_after, i.damage_tags, i.photos, i.note, s.full_name as "inspector.full_name", e.name as "event.name", u.code as "unit.code", ${priced("unit.item_type")}, t.tracking_mode as "unit.item_type.tracking_mode"
        from inspection i join unit u on u.id = i.unit_id join item_type t on t.id = u.item_type_id left join app_user s on s.id = i.inspector_id left join event e on e.id = i.event_id
        where i.review_status = 'provisional' order by i.created_at limit 300`, [], { damage_tags: "json", photos: "json" }),
@@ -242,7 +241,7 @@ export async function repairs(c: Ctx) {
   type Order = Pick<Row["service_order"], "id" | "kind" | "reason" | "expected_return" | "created_at" | "closed_at"> & { estimated_cost_tnd: number | null; actual_cost_tnd: number | null; provider: { name: string; phone: string | null } | null };
   const LATEST = "select id from service_order order by closed_at is not null, closed_at desc, created_at desc limit 60";
   const [waiting, orders, units, providers] = await Promise.all([
-    rows<Pick<Unit, "code" | "grade" | "damage_tags"> & Typed>(c,
+    rows<Pick<Unit, "code" | "grade"> & { damage_tags: Tag[] } & Typed>(c,
       `select u.code, u.grade, u.damage_tags, ${TYPE} from unit u join item_type t on t.id = u.item_type_id where u.status in ('available', 'in_inspection') and not u.grade_provisional
          and (u.grade in ('D', 'E') or exists (select 1 from json_each(u.damage_tags) where value = 'needs_cleaning')) order by u.code limit 200`, [], { damage_tags: "json" }),
     rows<Order>(c,
@@ -311,9 +310,9 @@ export const damageEstimate = (finalGrade: string, type: { replacement_value_tnd
 
 export async function eventPage(c: Ctx, code: string) {
   allow(c, "read");
-  type Client = Pick<Row["client"], "id" | "name" | "type" | "phone" | "rank"> & { rank_rule: Pick<Row["rank_rule"], "max_grade" | "premium"> };
-  const event = await first<Pick<Event, "id" | "code" | "name" | "kind" | "venue" | "city" | "out_date" | "event_date" | "return_date" | "status" | "deposit_received_at"> & { deposit_tnd: number; client: Client }>(c,
-    `select e.id, e.code, e.name, e.kind, e.venue, e.city, e.out_date, e.event_date, e.return_date, e.status, e.deposit_received_at, e.deposit_millimes / 1000.0 as deposit_tnd,
+  type Client = Pick<Row["client"], "id" | "name" | "type" | "phone"> & { rank: Rank; rank_rule: Pick<Row["rank_rule"], "max_grade" | "premium"> };
+  const event = await first<Pick<Event, "id" | "code" | "name" | "kind" | "venue" | "city" | "out_date" | "event_date" | "return_date" | "status" | "deposit_received_at"> & { deposit_tnd: number; deposit_deducted_tnd: number | null; client: Client }>(c,
+    `select e.id, e.code, e.name, e.kind, e.venue, e.city, e.out_date, e.event_date, e.return_date, e.status, e.deposit_received_at, e.deposit_millimes / 1000.0 as deposit_tnd, e.deposit_deducted_millimes / 1000.0 as deposit_deducted_tnd,
        k.id as "client.id", k.name as "client.name", k.type as "client.type", k.phone as "client.phone", k.rank as "client.rank", r.max_grade as "client.rank_rule.max_grade", r.premium as "client.rank_rule.premium"
      from event e join client k on k.id = e.client_id join rank_rule r on r.rank = k.rank where e.code = ?`, [code.toUpperCase()], { "client.rank_rule.premium": "bool" });
   if (!event) return null;
@@ -338,7 +337,7 @@ export async function eventReport(c: Ctx, code: string) {
     rows<{ unit_id: string; grade: Grade | null; unit: Pick<Unit, "code" | "status" | "event_id"> & { item_type: Priced } }>(c,
       `select m.unit_id, m.grade, u.code as "unit.code", u.status as "unit.status", u.event_id as "unit.event_id", ${priced("unit.item_type")} from movement m join unit u on u.id = m.unit_id join item_type t on t.id = u.item_type_id
        where m.event_id = ? and m.kind = 'dispatch' order by m.server_time, m.rowid`, [event.id]),
-    rows<Pick<Inspection, "unit_id" | "grade_before" | "grade_after" | "grade_reviewed" | "review_status" | "damage_tags">>(c,
+    rows<Pick<Inspection, "unit_id" | "grade_before" | "grade_after" | "grade_reviewed" | "review_status"> & { damage_tags: Tag[] }>(c,
       "select unit_id, grade_before, grade_after, grade_reviewed, review_status, damage_tags from inspection where event_id = ? order by created_at", [event.id], { damage_tags: "json" }),
     rows<{ unit_id: string; charged_tnd: number | null; waived: boolean }>(c, "select unit_id, charged_millimes / 1000.0 as charged_tnd, waived from damage_record where event_id = ?", [event.id], { waived: "bool" }),
     rows<{ quantity: number; unit: { item_type: Priced } }>(c,
@@ -363,7 +362,7 @@ export async function unitPage(c: Ctx, code: string) {
     rows<Pick<Movement, "id" | "kind" | "server_time" | "note" | "device_id"> & { from: { code: string } | null; to: { code: string } | null; user: Person }>(c,
       `select m.id, m.kind, m.server_time, m.note, m.device_id, a.code as "from.code", b.code as "to.code", s.full_name as "user.full_name" from movement m left join location a on a.id = m.from_location_id left join location b on b.id = m.to_location_id
        left join app_user s on s.id = m.user_id where m.unit_id = ? order by m.server_time desc, m.rowid desc`, [unit.id]),
-    rows<Pick<Inspection, "id" | "created_at" | "grade_before" | "grade_after" | "grade_reviewed" | "damage_tags" | "review_status" | "note"> & { photos: string[]; inspector: Person }>(c,
+    rows<Pick<Inspection, "id" | "created_at" | "grade_before" | "grade_after" | "grade_reviewed" | "review_status" | "note"> & { damage_tags: Tag[]; photos: string[]; inspector: Person }>(c,
       `select i.id, i.created_at, i.grade_before, i.grade_after, i.grade_reviewed, i.damage_tags, i.photos, i.review_status, i.note, s.full_name as "inspector.full_name" from inspection i left join app_user s on s.id = i.inspector_id where i.unit_id = ? order by i.created_at desc`,
       [unit.id], { damage_tags: "json", photos: "json" }),
     rows<Pick<Unit, "id" | "code" | "grade" | "status" | "parent_unit_id" | "length_mm" | "width_mm"> & Typed>(c,
@@ -374,8 +373,6 @@ export async function unitPage(c: Ctx, code: string) {
   ]);
   return { unit, moves, inspections, family, cuts };
 }
-/** Addresses of private inspection photos: app/api/files checks who asks. */
-export const photoUrl = (path: string) => fileUrl("inspections", path);
 
 /* ---------------------------------------------------------------- worker screens */
 

@@ -10,11 +10,12 @@ import { buildPlan, rectOf, type Cut, type Damage, type PlanRect, type Sheet } f
 import { Card, DamageChip, EmptyState, FamilyNode, GradeBadge, PageHeader, Photo, StatusPill, TimelineItem, btn, type MoveKind } from "@/components/ui";
 import { num, tnd, type Tone, nameOf } from "@/lib/data";
 import { day, shortLoc, time } from "@/lib/format";
-import { photoUrls } from "@/lib/queries";
-import { createClient, getStaff } from "@/lib/supabase/server";
-import type { Database } from "@/lib/supabase/database.types";
+import { fileUrls } from "@/lib/server/files";
+import type { Row } from "@/lib/server/schema";
+import { caller } from "@/lib/server/context";
+import { unitPage } from "@/lib/server/queries";
 
-type Status = Database["public"]["Enums"]["unit_status"];
+type Status = Row["unit"]["status"];
 const STATUS_TONE: Record<Status, Tone> = {
   available: "green",
   reserved: "blue",
@@ -37,59 +38,32 @@ type Source = (typeof SOURCES)[number];
 export default async function UnitPage({ params }: { params: Promise<{ locale: string; code: string }> }) {
   const { locale, code } = await params;
   setRequestLocale(locale);
-  const supabase = await createClient();
-  const { data: u } = await supabase
-    .from("unit")
-    .select("*, item_type(*, item_category(code_prefix, name_fr, name_ar, name_en), home:home_location_id(code)), location:location_id(code, name)")
-    .eq("code", decodeURIComponent(code).toUpperCase())
-    .maybeSingle();
-  if (!u || !u.item_type) notFound();
-
-  const relatives = u.parent_unit_id ? `parent_unit_id.eq.${u.parent_unit_id},id.eq.${u.parent_unit_id},parent_unit_id.eq.${u.id}` : `parent_unit_id.eq.${u.id}`;
-  const [{ data: moves }, { data: inspections }, { data: family }, { data: transforms }] = await Promise.all([
-    supabase
-      .from("movement")
-      .select("id, kind, server_time, note, device_id, from:from_location_id(code), to:to_location_id(code), user:user_id(full_name)")
-      .eq("unit_id", u.id)
-      .order("server_time", { ascending: false }),
-    supabase
-      .from("inspection")
-      .select("id, created_at, grade_before, grade_after, grade_reviewed, damage_tags, photos, review_status, note, inspector:inspector_id(full_name)")
-      .eq("unit_id", u.id)
-      .order("created_at", { ascending: false }),
-    supabase.from("unit").select("id, code, grade, status, parent_unit_id, length_mm, width_mm, item_type(name_fr, name_ar, name_en)").or(relatives).order("code"),
-    // Cut plans: the one this piece was cut with, and its parent's (where this piece came from).
-    supabase
-      .from("transformation")
-      .select("parent_unit_id, plan, photo_path, created_at, operator:operator_id(full_name)")
-      .in("parent_unit_id", [u.id, ...(u.parent_unit_id ? [u.parent_unit_id] : [])]),
-  ]);
+  const me = await caller(locale);
+  const found = await unitPage(me, decodeURIComponent(code));
+  if (!found) notFound();
+  const { unit: u, moves, inspections, family, cuts } = found;
   const t = await getTranslations("unit");
-  const plans = await Promise.all(
-    (transforms ?? [])
-      .sort((a, b) => Number(b.parent_unit_id === u.parent_unit_id) - Number(a.parent_unit_id === u.parent_unit_id))
-      .map(async (x) => {
-        const p = x.plan as unknown as StoredPlan;
-        const photo = x.photo_path ? (await supabase.storage.from("cuts").createSignedUrl(x.photo_path, 3600)).data?.signedUrl : null;
-        const own = x.parent_unit_id === u.id;
-        return {
-          key: x.parent_unit_id,
-          own,
-          photo,
-          plan: p,
-          lines: buildPlan(p.sheet, p.cuts ?? [], p.kerf ?? 0).lines,
-          highlight: own ? undefined : rectOf(p.rects ?? [], u.code)?.path,
-          by: t("planBy", { date: day(x.created_at, locale), name: x.operator?.full_name ?? "—" }),
-        };
-      }),
-  );
+  const cutPhotos = await Promise.all(cuts.map(async (x) => (x.photo_path ? (await fileUrls(me, "cuts", [x.photo_path]))[0] : null)));
+  const plans = cuts.map((x, i) => {
+    const p = x.plan as unknown as StoredPlan;
+    const own = x.parent_unit_id === u.id;
+    return {
+      key: x.parent_unit_id,
+      own,
+      photo: cutPhotos[i],
+      plan: p,
+      lines: buildPlan(p.sheet, p.cuts ?? [], p.kerf ?? 0).lines,
+      highlight: own ? undefined : rectOf(p.rects ?? [], u.code)?.path,
+      by: t("planBy", { date: day(x.created_at, locale), name: x.operator?.full_name ?? "—" }),
+    };
+  });
 
-  const canLead = ["admin", "manager", "team_lead"].includes((await getStaff())?.role ?? "");
+  const canLead = ["admin", "manager", "team_lead"].includes(me.me.role);
   const inHouse = u.status === "available" || u.status === "in_inspection";
 
   const type = u.item_type;
   const name = nameOf(type, locale);
-  const category = type.item_category ? nameOf(type.item_category, locale) : "";
+  const category = nameOf(type.item_category, locale);
   const dims = (x: { length_mm: number | null; width_mm: number | null }) => (x.length_mm && x.width_mm ? `${x.length_mm} × ${x.width_mm}` : "—");
   const L = u.length_mm ?? type.length_mm;
   const W = u.width_mm ?? type.width_mm;
@@ -97,7 +71,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
 
   const facts: [string, React.ReactNode][] = [
     [t("type"), name],
-    [t("category"), `${category} (${type.item_category?.code_prefix})`],
+    [t("category"), `${category} (${type.item_category.code_prefix})`],
     [t("dimensions"), L && W ? <span key="d" dir="ltr">{[L, W, T].filter(Boolean).join(" × ")} mm</span> : "—"],
     [t("location"), u.location ? <span key="l"><span className="code">{shortLoc(u.location.code)}</span>{u.location.name && ` · ${u.location.name}`}</span> : "—"],
     [t("home"), type.home ? <span key="h" className="code">{shortLoc(type.home.code)}</span> : "—"],
@@ -110,17 +84,17 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
 
   // Movements and inspections in one history, newest first.
   const timeline = [
-    ...(moves ?? []).map((m) => ({ at: m.server_time, kind: m.kind as MoveKind, m })),
-    ...(inspections ?? []).map((i) => ({ at: i.created_at, kind: "inspect" as const, i })),
+    ...moves.map((m) => ({ at: m.server_time, kind: m.kind as MoveKind, m })),
+    ...inspections.map((i) => ({ at: i.created_at, kind: "inspect" as const, i })),
   ].sort((a, b) => b.at.localeCompare(a.at));
 
-  const parent = family?.find((f) => f.id === u.parent_unit_id);
-  const siblings = family?.filter((f) => f.parent_unit_id === u.parent_unit_id && u.parent_unit_id) ?? [];
-  const children = family?.filter((f) => f.parent_unit_id === u.id) ?? [];
-  const famName = (f: NonNullable<typeof family>[number]) => (f.item_type ? nameOf(f.item_type, locale) : f.code);
-  const damages = (inspections ?? []).filter((i) => i.grade_after > i.grade_before || i.damage_tags.length > 0);
-  const lastPhotos = inspections?.find((i) => i.photos.length > 0);
-  const signedInspectionPhotos = await photoUrls(supabase, (lastPhotos?.photos ?? []).slice(0, 2));
+  const parent = family.find((f) => f.id === u.parent_unit_id);
+  const siblings = family.filter((f) => f.parent_unit_id === u.parent_unit_id && u.parent_unit_id);
+  const children = family.filter((f) => f.parent_unit_id === u.id);
+  const famName = (f: typeof family[number]) => (f.item_type ? nameOf(f.item_type, locale) : f.code);
+  const damages = inspections.filter((i) => i.grade_after > i.grade_before || i.damage_tags.length > 0);
+  const lastPhotos = inspections.find((i) => i.photos.length > 0);
+  const photoUrls = await fileUrls(me, "inspections", (lastPhotos?.photos ?? []).slice(0, 2));
 
   return (
     <>
@@ -149,7 +123,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
           <Card pad={false}>
             <div className="grid gap-3 p-4 md:grid-cols-[1.6fr_1fr]">
               <ProductVisual
-                categoryPrefix={type.item_category?.code_prefix}
+                categoryPrefix={type.item_category.code_prefix}
                 name={type.name_fr}
                 trackingMode={type.tracking_mode}
                 alt={t("photoMain")}
@@ -159,7 +133,7 @@ export default async function UnitPage({ params }: { params: Promise<{ locale: s
               <div className="grid grid-cols-2 gap-3 md:grid-cols-1 md:grid-rows-2">
                 {[0, 1].map((n) => {
                   const path = lastPhotos?.photos[n];
-                  const url = path ? signedInspectionPhotos.get(path) : undefined;
+                  const url = photoUrls[n];
                   return (
                     <div key={n} className="relative overflow-hidden rounded-control">
                       {url ? (

@@ -4,7 +4,8 @@ import { Card, EmptyState, PageHeader, Progress, StatusPill, btn, field as field
 import { createEvent } from "@/lib/actions";
 import { EVENT_TONE, RANKS } from "@/lib/data";
 import { day } from "@/lib/format";
-import { createClient, getStaff } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { eventList } from "@/lib/server/queries";
 
 const KINDS = ["wedding", "concert", "sport", "corporate", "other"] as const;
 const CLIENT_TYPES = ["particulier", "particulier_plus", "professionnel"] as const;
@@ -14,14 +15,10 @@ export default async function EventsPage({ params, searchParams }: { params: Pro
   const { locale } = await params;
   setRequestLocale(locale);
   const { error } = await searchParams;
-  const supabase = await createClient();
-  const staff = await getStaff();
-  const [{ data: events }, { data: progress }] = await Promise.all([
-    supabase.from("event").select("id, code, name, city, out_date, event_date, return_date, status, client(name)").order("event_date", { ascending: false }).limit(200),
-    supabase.from("event_progress").select("*").limit(1000),
-  ]);
-  const prog = new Map((progress ?? []).map((p) => [p.event_id, p]));
-  const canManage = ["admin", "manager"].includes(staff?.role ?? "");
+  const me = await caller(locale);
+  const { me: staff } = me;
+  const events = await eventList(me);
+  const canManage = ["admin", "manager"].includes(staff.role);
   const t = await getTranslations("event");
   const c = await getTranslations("common");
 
@@ -57,7 +54,7 @@ export default async function EventsPage({ params, searchParams }: { params: Pro
         </Card>
       )}
       <Card pad={false}>
-        {!events?.length ? (
+        {!events.length ? (
           <EmptyState title={t("noneTitle")} hint={t("noneHint")} />
         ) : (
           <div className="overflow-x-auto">
@@ -69,7 +66,7 @@ export default async function EventsPage({ params, searchParams }: { params: Pro
               </thead>
               <tbody>
                 {events.map((e) => {
-                  const p = prog.get(e.id);
+                  const p = e.progress;
                   return (
                     <tr key={e.id} className="border-b border-border last:border-0 hover:bg-bg/60">
                       <td className="px-5 py-3">

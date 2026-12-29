@@ -6,9 +6,9 @@ import { UnitCard } from "@/components/ui";
 import { MobileHeader } from "@/components/worker";
 import { nameOf } from "@/lib/data";
 import { shortLoc } from "@/lib/format";
-import { unitByCode } from "@/lib/queries";
 import { verdict } from "@/lib/scan";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { unitByCode } from "@/lib/server/queries";
 
 // Where a refused unit goes instead of a shelf.
 const INSTEAD = { provisional: "LOC-INSPECTION", notRentable: "LOC-WORKSHOP" } as const;
@@ -17,7 +17,7 @@ export default async function ScanRefused({ params, searchParams }: { params: Pr
   const { locale } = await params;
   setRequestLocale(locale);
   const { code = "" } = await searchParams;
-  const unit = code ? await unitByCode(await createClient(), code) : null;
+  const unit = code ? await unitByCode(await caller(locale), code) : null;
   const why = unit ? verdict(unit) : "unknown";
   if (why === "ok") return redirect({ href: `/w/scan/ok?code=${code}`, locale });
   const t = await getTranslations("worker.scan");

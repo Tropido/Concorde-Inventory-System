@@ -7,30 +7,26 @@ import { RankRules } from "@/components/ranks";
 import { NewTestUnit, ScannerSettings } from "@/components/scanner-settings";
 import { Card, PageHeader, btn } from "@/components/ui";
 import { Link } from "@/i18n/routing";
-import { testRun } from "@/lib/queries";
-import { createClient, getStaff } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { settings, testRun } from "@/lib/server/queries";
 
 export default async function SettingsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const supabase = await createClient();
-  const staff = (await getStaff())!;
+  const me = await caller(locale);
+  const { me: staff } = me;
   if (staff.role === "worker") redirect(`/${locale}/w`);
-  const [{ data: users }, { data: rules }, run] = await Promise.all([
-    supabase.from("app_user").select("id, full_name, role, active, language").order("full_name"),
-    supabase.from("rank_rule").select("rank, max_grade, premium").order("rank"),
-    testRun(supabase),
-  ]);
+  const [{ users, rules }, run] = await Promise.all([settings(me), testRun(me)]);
   const t = await getTranslations("settings");
   const [slot1, slot2] = run.slots;
   return (
     <div className="space-y-4">
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
       <Card title={t("usersTitle")} action={staff.role !== "admin" && <span className="text-[12.5px] text-faint">{t("adminOnly")}</span>} pad={false}>
-        <UsersAdmin me={staff.id} isAdmin={staff.role === "admin"} users={(users ?? []).map((u) => ({ id: u.id, name: u.full_name, role: u.role, active: u.active, language: u.language }))} />
+        <UsersAdmin me={staff.id} isAdmin={staff.role === "admin"} users={users.map((u) => ({ id: u.id, name: u.full_name, role: u.role, active: u.active, language: u.language }))} />
       </Card>
       <Card title={t("ranks.title")} action={staff.role !== "admin" && <span className="text-[12.5px] text-faint">{t("adminOnly")}</span>} pad={false}>
-        <RankRules rules={rules ?? []} isAdmin={staff.role === "admin"} />
+        <RankRules rules={rules} isAdmin={staff.role === "admin"} />
       </Card>
       <ScannerSettings />
       <Card title={t("testRun.title")}>

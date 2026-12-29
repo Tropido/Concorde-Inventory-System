@@ -10,10 +10,10 @@ import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { LinkPending } from "@/components/motion";
 import { Avatar, cn } from "@/components/ui";
 import { signOut } from "@/lib/actions";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Row } from "@/lib/server/schema";
 import type fr from "@/messages/fr.json";
 
-type AppRole = Database["public"]["Enums"]["app_role"];
+type AppRole = Row["app_user"]["role"];
 
 type NavKey = keyof typeof fr.nav;
 type Item = { key: NavKey; icon: LucideIcon; href: string; match?: string; badge?: number };

@@ -1,13 +1,13 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { FloorMap } from "@/components/floor-map";
 import { KpiTile, PageHeader } from "@/components/ui";
-import { mapData } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
+import { caller } from "@/lib/server/context";
+import { mapData } from "@/lib/server/queries";
 
 export default async function MapPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const { data, occupancy, slots, freeSlots } = await mapData(await createClient());
+  const { data, occupancy, slots, freeSlots } = await mapData(await caller(locale));
   const racks = data.zones.flatMap((zone) => zone.racks);
   const floor = data.floor.reduce((a, f) => a + f.pct, 0) / (data.floor.length || 1);
   const t = await getTranslations("map");

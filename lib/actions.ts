@@ -1,20 +1,32 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { GRADES, PASSWORD_MIN, RANKS, TAGS, TEST_ITEM_REF, type Grade, type Rank, type Tag } from "@/lib/data";
-import { unitByCode } from "@/lib/queries";
+import { GRADES, RANKS, TEST_ITEM_REF, type Grade, type Rank } from "@/lib/data";
 import { extractCode, isLocationCode, verdict } from "@/lib/scan";
-import type { Database } from "@/lib/supabase/database.types";
-import { createClient, getStaff } from "@/lib/supabase/server";
-import fr from "@/messages/fr.json";
+import * as catalog from "@/lib/server/catalog";
+import { closeSession, ctx, openSession } from "@/lib/server/context";
+import * as counts from "@/lib/server/counts";
+import { codesOfCut, cutUnit } from "@/lib/server/cuts";
+import { Refusal, type Ctx, type ErrorKey } from "@/lib/server/db";
+import * as events from "@/lib/server/events";
+import { addFile } from "@/lib/server/files";
+import * as inspections from "@/lib/server/inspections";
+import * as locations from "@/lib/server/locations";
+import * as movements from "@/lib/server/movements";
+import { placeByCode, unitByCode } from "@/lib/server/queries";
+import * as receiving from "@/lib/server/receive";
+import { UUID, answer, sendInspection, sendMove, text, uuidOf, type MoveKind, type MoveOptions, type Result } from "@/lib/server/scans";
+import type { Row } from "@/lib/server/schema";
+import * as service from "@/lib/server/service";
+import { toUnits } from "@/lib/server/units";
+import * as users from "@/lib/server/users";
 
-type ErrorKey = keyof typeof fr.errors;
-export type Result = { ok: true } | { ok: false; error: ErrorKey };
-type Enums = Database["public"]["Enums"];
-type Json = Database["public"]["Tables"]["transformation"]["Row"]["plan"];
+// What the browser can call. Each action checks its fields and hands them to lib/server, where every
+// function checks the role of the signed-in person before anything else.
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type { Result, ScanSource } from "@/lib/server/scans";
+export type { CountResult } from "@/lib/server/counts";
+
 const locales = ["fr", "ar", "en"];
 const localeOf = (v: FormDataEntryValue | null) => (locales.includes(String(v)) ? String(v) : "fr");
 // Same-site paths only, so ?next= cannot send people elsewhere.
@@ -22,52 +34,37 @@ const safeNext = (v: FormDataEntryValue | null, locale: string) => {
   const s = String(v ?? "");
   return s.startsWith(`/${locale}/`) && !s.startsWith("//") ? s : null;
 };
-const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 
-/** Database refusals carry the message key as their hint (see the migrations). */
-function fail(where: string, error: { code?: string; hint?: string | null; message: string }): Result {
-  if (error.hint && error.hint in fr.errors) return { ok: false, error: error.hint as ErrorKey };
-  if (error.message.includes("cannot hold units")) return { ok: false, error: "container" };
-  if (error.code === "42501") return { ok: false, error: "forbidden" };
-  console.error(where, error);
-  return { ok: false, error: "failed" };
-}
+/** One action by the signed-in person, answered for the screen. */
+const act = <T extends object>(where: string, work: (c: Ctx) => Promise<T | void>) => answer(where, async () => work(await ctx()));
 
 /* ---------------------------------------------------------------- session */
 
 export async function signIn(form: FormData) {
   const locale = localeOf(form.get("locale"));
   const next = safeNext(form.get("next"), locale);
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email: text(form, "email"), password: String(form.get("password") ?? "") });
-  const back = (code: string) => `/${locale}/login?error=${code}${next ? `&next=${encodeURIComponent(next)}` : ""}`;
-  if (error) redirect(back("credentials"));
-  const staff = await getStaff();
-  if (!staff) {
-    await supabase.auth.signOut();
-    redirect(back("inactive"));
-  }
+  const staff = await openSession(text(form, "email"), String(form.get("password") ?? ""));
+  if (typeof staff === "string") redirect(`/${locale}/login?error=${staff}${next ? `&next=${encodeURIComponent(next)}` : ""}`);
   redirect(next ?? `/${locale}/${staff.role === "worker" ? "w" : "dashboard"}`);
 }
 
 export async function signOut(form: FormData) {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  await closeSession();
   redirect(`/${localeOf(form.get("locale"))}/login`);
 }
 
 /* ---------------------------------------------------------------- scan pop-up */
 
-/** What a gun-scanned code points at, read with the user's own rights (RLS). */
+/** What a gun-scanned code points at. */
 export async function lookupCode(raw: string) {
-  const code = extractCode(raw, "qwerty");
-  if (!code) return null;
-  const supabase = await createClient();
+  const code = extractCode(String(raw), "qwerty");
+  const c = await ctx();
+  if (!code || !c.me) return null;
   if (isLocationCode(code)) {
-    const { data } = await supabase.from("location").select("code, name").eq("code", code).maybeSingle();
-    return data && { kind: "location" as const, ...data };
+    const place = await placeByCode(c, code);
+    return place && { kind: "location" as const, ...place };
   }
-  const u = await unitByCode(supabase, code);
+  const u = await unitByCode(c, code);
   if (!u) return null;
   return {
     kind: "unit" as const,
@@ -75,53 +72,19 @@ export async function lookupCode(raw: string) {
     grade: u.grade,
     provisional: u.grade_provisional,
     name: u.item_type,
-    location: u.location?.code ?? null,
+    location: u.location.code,
     verdict: verdict(u),
   };
 }
 
 /* ---------------------------------------------------------------- movements */
 
-// When the scan was made: `age` ms ago for one that waited on the phone (at most 60 days).
-const madeAt = (age = 0) => new Date(Date.now() - (age > 0 ? Math.min(age, 60 * 86_400_000) : 0)).toISOString();
-
-// The input that made a scan, stored in movement.device_id (the unit history shows it).
-const SCAN_SOURCES = ["camera-qr", "camera-code128", "gun", "typed"] as const;
-export type ScanSource = (typeof SCAN_SOURCES)[number];
-
-// Where each scan sends the unit; a put-away goes to the scanned slot.
-const DEST = { pick: "LOC-DISPATCH", dispatch: "LOC-EVENTS", return: "LOC-INSPECTION", workshop: "LOC-WORKSHOP" } as const;
-
 /**
  * Records one scan. `id` is the phone's UUID for the action, so a retry after a dropped
  * connection is recognised as the same move instead of a second one.
  */
-export async function move(
-  id: string,
-  unitCode: string,
-  kind: "put_away" | "pick" | "dispatch" | "return" | "workshop",
-  opts: { slot?: string; event?: string; source?: ScanSource; age?: number } = {},
-): Promise<Result> {
-  if (!UUID.test(id)) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const [{ data: unit }, { data: to }, { data: event }] = await Promise.all([
-    supabase.from("unit").select("id").eq("code", unitCode).maybeSingle(),
-    supabase.from("location").select("id").eq("code", kind === "put_away" ? (opts.slot ?? "") : DEST[kind]).maybeSingle(),
-    opts.event ? supabase.from("event").select("id").eq("code", opts.event).maybeSingle() : { data: null },
-  ]);
-  if (!unit) return { ok: false, error: "unknownUnit" };
-  if (!to) return { ok: false, error: "unknownSlot" };
-  if (kind === "pick" && !event) return { ok: false, error: "eventClosed" };
-  const { error } = await supabase.from("movement").insert({
-    id,
-    unit_id: unit.id,
-    kind: kind === "workshop" ? "move" : kind,
-    to_location_id: to.id,
-    event_id: kind === "pick" ? event!.id : null,
-    client_time: madeAt(opts.age),
-    device_id: SCAN_SOURCES.find((s) => s === opts.source) ?? null,
-  });
-  return !error || error.code === "23505" ? { ok: true } : fail("move", error);
+export async function move(id: string, unitCode: string, kind: MoveKind, opts: MoveOptions = {}): Promise<Result> {
+  return act("move", (c) => sendMove(c, id, unitCode, kind, opts));
 }
 
 /** Puts several units in one slot (rack view "assign"), stopping at the first refusal, e.g. a full slot. */
@@ -137,145 +100,79 @@ export async function putAwayMany(moves: { id: string; unit: string }[], slot: s
 
 /* ---------------------------------------------------------------- inspections */
 
-/** Fields: id (client UUID), unit (code), grade, tags…, note, age (ms since it was made), photos… (JPEG files compressed on the phone). */
+/** Fields: see sendInspection. */
 export async function inspect(form: FormData): Promise<Result> {
-  const id = text(form, "id");
-  const grade = text(form, "grade") as Grade;
-  const tags = form.getAll("tags").map(String) as Tag[];
-  const photos = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0).slice(0, 4);
-  if (!UUID.test(id) || !GRADES.includes(grade) || tags.some((t) => !TAGS.includes(t))) return { ok: false, error: "failed" };
-  if (photos.some((p) => p.size > 1_500_000 || !p.type.startsWith("image/"))) return { ok: false, error: "photoTooBig" };
-
-  const supabase = await createClient();
-  const { data: unit } = await supabase.from("unit").select("id, code").eq("code", text(form, "unit")).maybeSingle();
-  if (!unit) return { ok: false, error: "unknownUnit" };
-  const paths: string[] = [];
-  for (const [i, photo] of photos.entries()) {
-    const path = `${unit.code}/${id}-${i + 1}.jpg`;
-    const { error } = await supabase.storage.from("inspections").upload(path, photo, { contentType: photo.type });
-    // A replay finds its photo already there: that is the same upload, not a failure.
-    if (error && !/exists/i.test(error.message)) return fail("inspect upload", error);
-    paths.push(path);
-  }
-  const { error } = await supabase.from("inspection").insert({
-    id,
-    unit_id: unit.id,
-    grade_after: grade,
-    damage_tags: tags,
-    photos: paths,
-    note: text(form, "note").slice(0, 1000) || null,
-    client_time: madeAt(Number(form.get("age"))),
-  });
-  return !error || error.code === "23505" ? { ok: true } : fail("inspect", error);
+  return act("inspect", (c) => sendInspection(c, form));
 }
 
 export async function review(id: string, status: "approved" | "adjusted" | "rejected", grade?: Grade): Promise<Result> {
-  if (!UUID.test(id) || (status === "adjusted" && !GRADES.includes(grade!))) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("inspection")
-    .update({ review_status: status, grade_reviewed: status === "adjusted" ? grade : null })
-    .eq("id", id)
-    .select("id");
-  if (error) return fail("review", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" }; // RLS hides the row from non-leads
+  return act("review", async (c) => {
+    if (!["approved", "adjusted", "rejected"].includes(status) || (status === "adjusted" && !GRADES.includes(grade!))) throw new Refusal("failed");
+    await inspections.review(c, uuidOf(id), status, status === "adjusted" ? grade : undefined);
+  });
 }
 
 /* ---------------------------------------------------------------- events */
 
 export async function createEvent(form: FormData) {
   const locale = localeOf(form.get("locale"));
-  const back = `/${locale}/events?error=1`;
-  const supabase = await createClient();
-  const clientName = text(form, "client");
-  const type = text(form, "clientType") as Enums["client_type"];
-  if (!clientName || !text(form, "name")) redirect(back);
-
-  let { data: client } = await supabase.from("client").select("id").eq("name", clientName).limit(1).maybeSingle();
-  if (!client) {
-    const created = await supabase.from("client").insert({ name: clientName, type, rank: RANKS.find((r) => r === text(form, "rank")), phone: text(form, "phone") || null }).select("id").single();
-    if (created.error) {
-      console.error("createEvent client", created.error);
-      redirect(back);
-    }
-    client = created.data;
-  }
-  const { data: event, error } = await supabase
-    .from("event")
-    .insert({
-      client_id: client.id,
+  const made = await act("createEvent", async (c) => {
+    const client = text(form, "client");
+    if (!client || !text(form, "name")) throw new Refusal("invalidFields");
+    const code = await events.createEvent(c, {
+      client: { name: client, type: text(form, "clientType") as Row["client"]["type"], rank: RANKS.find((r) => r === text(form, "rank")), phone: text(form, "phone") || null },
       name: text(form, "name"),
-      kind: text(form, "kind") || "wedding",
+      kind: (text(form, "kind") || "wedding") as Row["event"]["kind"],
       venue: text(form, "venue") || null,
       city: text(form, "city") || null,
       out_date: text(form, "out"),
       event_date: text(form, "date"),
       return_date: text(form, "return"),
-      deposit_tnd: Math.max(0, Number(form.get("deposit")) || 0),
+      deposit_millimes: toUnits(Math.max(0, Number(form.get("deposit")) || 0), 3),
       deposit_received_at: form.get("depositReceived") ? new Date().toISOString().slice(0, 10) : null,
-    })
-    .select("code")
-    .single();
-  if (error) {
-    console.error("createEvent", error);
-    redirect(back);
-  }
-  redirect(`/${locale}/events/${event.code}`);
+    });
+    return { code };
+  });
+  redirect(`/${locale}/events${made.ok ? `/${made.code}` : "?error=1"}`);
 }
 
 /** Sets a reservation line's quantity; 0 removes the line. */
 export async function setLine(eventId: string, itemTypeId: string, quantity: number): Promise<Result> {
-  if (!UUID.test(eventId) || !UUID.test(itemTypeId) || !Number.isInteger(quantity) || quantity < 0 || quantity > 5000) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const line = supabase.from("reservation_line");
-  const { data: existing } = await line.select("id").eq("event_id", eventId).eq("item_type_id", itemTypeId).maybeSingle();
-  const { error } = !existing
-    ? quantity
-      ? await line.insert({ event_id: eventId, item_type_id: itemTypeId, quantity })
-      : { error: null }
-    : quantity
-      ? await line.update({ quantity }).eq("id", existing.id)
-      : await line.delete().eq("id", existing.id);
-  return error ? fail("setLine", error) : { ok: true };
+  return act("setLine", async (c) => {
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > 5000) throw new Refusal("failed");
+    await events.setLine(c, uuidOf(eventId), uuidOf(itemTypeId), quantity);
+  });
 }
 
 export async function setClientRank(clientId: string, rank: Rank): Promise<Result> {
-  if (!UUID.test(clientId) || !RANKS.includes(rank)) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("client").update({ rank }).eq("id", clientId).select("id");
-  if (error) return fail("setClientRank", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+  return act("setClientRank", async (c) => {
+    if (!RANKS.includes(rank)) throw new Refusal("failed");
+    await events.setClientRank(c, uuidOf(clientId), rank);
+  });
 }
 
-/** Settings: the lowest grade a rank accepts and whether it may book premium items (admin under RLS). */
+/** Settings: the lowest grade a rank accepts and whether it may book premium items (admin). */
 export async function setRankRule(rank: Rank, maxGrade: Grade, premium: boolean): Promise<Result> {
-  if (!RANKS.includes(rank) || !["A", "B", "C"].includes(maxGrade)) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("rank_rule").update({ max_grade: maxGrade, premium: Boolean(premium) }).eq("rank", rank).select("rank");
-  if (error) return fail("setRankRule", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+  return act("setRankRule", async (c) => {
+    if (!RANKS.includes(rank) || !["A", "B", "C"].includes(maxGrade)) throw new Refusal("failed");
+    await events.setRankRule(c, rank, maxGrade as "A" | "B" | "C", Boolean(premium));
+  });
 }
 
 /** The manager's charge for one damaged or missing unit; null waives it. */
 export async function decideDamage(eventId: string, unitId: string, charged: number | null): Promise<Result> {
-  if (!UUID.test(eventId) || !UUID.test(unitId) || (charged !== null && !(charged >= 0 && charged < 1e7))) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const staff = await getStaff();
-  const row = { charged_tnd: charged, waived: charged === null, decided_by: staff?.id, decided_at: new Date().toISOString() };
-  const { data: existing } = await supabase.from("damage_record").select("id").eq("event_id", eventId).eq("unit_id", unitId).maybeSingle();
-  const { error } = existing
-    ? await supabase.from("damage_record").update(row).eq("id", existing.id)
-    : await supabase.from("damage_record").insert({ event_id: eventId, unit_id: unitId, charged_tnd: charged, waived: charged === null });
-  return error ? fail("decideDamage", error) : { ok: true };
+  return act("decideDamage", async (c) => {
+    if (charged !== null && !(charged >= 0 && charged < 1e7)) throw new Refusal("failed");
+    await events.decideDamage(c, uuidOf(eventId), uuidOf(unitId), charged === null ? null : toUnits(charged, 3));
+  });
 }
 
 /** Closes the event with the amount kept from the deposit. */
 export async function closeEvent(eventId: string, deducted: number): Promise<Result> {
-  if (!UUID.test(eventId) || !(deducted >= 0 && deducted < 1e7)) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("event").update({ status: "closed", deposit_deducted_tnd: deducted }).eq("id", eventId).select("id");
-  if (error) return fail("closeEvent", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+  return act("closeEvent", async (c) => {
+    if (!(deducted >= 0 && deducted < 1e7)) throw new Refusal("failed");
+    await events.closeEvent(c, uuidOf(eventId), toUnits(deducted, 3));
+  });
 }
 
 /* ---------------------------------------------------------------- cutting */
@@ -283,46 +180,39 @@ export async function closeEvent(eventId: string, deducted: number): Promise<Res
 /**
  * Cut from the wizard's plan. Fields: id (client UUID, also the plan's id), parent (code), plan (JSON,
  * see lib/cut.ts), photo (optional JPEG, straightened and compressed on the phone).
- * The database checks the plan and fills in the new codes (cut_unit).
+ * cutUnit checks the plan and fills in the new codes.
  */
 export async function cutWithPlan(form: FormData): Promise<Result & { codes?: string[] }> {
-  const id = text(form, "id");
-  const raw = String(form.get("plan") ?? "");
-  const photo = form.get("photo");
-  if (!UUID.test(id) || raw.length > 60_000) return { ok: false, error: "badPlan" };
-  let plan: Record<string, unknown>;
-  try {
-    plan = JSON.parse(raw);
-  } catch {
-    return { ok: false, error: "badPlan" };
-  }
-  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return { ok: false, error: "badPlan" };
-  if (photo instanceof File && photo.size > 0 && (photo.size > 1_500_000 || !photo.type.startsWith("image/"))) return { ok: false, error: "photoTooBig" };
-
-  const supabase = await createClient();
-  const { data: parent } = await supabase.from("unit").select("id, code").eq("code", text(form, "parent")).maybeSingle();
-  if (!parent) return { ok: false, error: "unknownUnit" };
-  plan.photo = null;
-  if (photo instanceof File && photo.size > 0) {
-    const path = `${parent.code}/${id}.jpg`;
-    const { error } = await supabase.storage.from("cuts").upload(path, photo, { contentType: photo.type });
-    // A replay finds its photo already there: that is the same upload, not a failure.
-    if (error && !/exists/i.test(error.message)) return fail("cut upload", error);
-    plan.photo = path;
-  }
-  const { data, error } = await supabase.rpc("cut_unit", { p_id: id, p_parent: parent.id, p_children: [], p_plan: plan as Json });
-  if (!error) return { ok: true, codes: data };
-  if (error.code !== "23505") return fail("cutWithPlan", error);
-  // Sent twice (dropped connection): the first one went through; return its codes.
-  const { data: done } = await supabase.from("transformation").select("plan").eq("id", id).maybeSingle();
-  const rects = ((done?.plan as { rects?: { code?: string }[] } | undefined)?.rects ?? []).flatMap((r) => (r.code ? [r.code] : []));
-  return { ok: true, codes: rects };
+  return act("cutWithPlan", async (c) => {
+    const id = uuidOf(text(form, "id"), "badPlan");
+    const raw = String(form.get("plan") ?? "");
+    const photo = form.get("photo");
+    if (raw.length > 60_000) throw new Refusal("badPlan");
+    let plan: Record<string, unknown>;
+    try {
+      plan = JSON.parse(raw);
+    } catch {
+      throw new Refusal("badPlan");
+    }
+    if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw new Refusal("badPlan");
+    const parent = await unitByCode(c, text(form, "parent"));
+    if (!parent) throw new Refusal("unknownUnit");
+    plan.photo = photo instanceof File && photo.size > 0 ? await addFile(c, "cuts", `${parent.code}/${id}.jpg`, photo) : null;
+    try {
+      return { codes: await cutUnit(c, id, parent.code, plan) };
+    } catch (err) {
+      // Sent twice (dropped connection): the first one went through; return its codes.
+      if (err instanceof Refusal && err.hint === "duplicate") return { codes: await codesOfCut(c, id) };
+      throw err;
+    }
+  });
 }
 
 /* ---------------------------------------------------------------- catalogue */
 
 const PREFIX_RE = /^[A-Z]{3}$/;
-const TRACKING_MODES: Enums["tracking_mode"][] = ["unit", "material", "roll", "crate"];
+type TrackingMode = Row["item_type"]["tracking_mode"];
+const TRACKING_MODES: TrackingMode[] = ["unit", "material", "roll", "crate"];
 const UOMS = ["pc", "m2", "m"] as const;
 
 export type ItemTypeInput = {
@@ -330,7 +220,7 @@ export type ItemTypeInput = {
   name_fr: string;
   name_ar?: string | null;
   name_en?: string | null;
-  tracking_mode: Enums["tracking_mode"];
+  tracking_mode: TrackingMode;
   consumable: boolean;
   premium?: boolean;
   uom: "pc" | "m2" | "m";
@@ -345,475 +235,295 @@ export type ItemTypeInput = {
   low_stock_threshold?: number | null;
   public_ref?: string | null;
 };
+const optional = (v: string | null | undefined, max: number) => (v ?? "").trim().slice(0, max) || null;
 
-function sanitizeItemType(input: ItemTypeInput) {
+/** The fields of an item type ready to store, or a refusal. */
+function cleanItemType(input: Omit<ItemTypeInput, "category_id">): catalog.ItemTypeFields {
+  const refuse = (): never => {
+    throw new Refusal("invalidFields");
+  };
   const name_fr = (input.name_fr ?? "").trim().slice(0, 160);
-  if (!name_fr || !TRACKING_MODES.includes(input.tracking_mode) || !UOMS.includes(input.uom)) return null;
-  const optPosInt = (v: number | null | undefined) => {
-    if (v === null || v === undefined || Number.isNaN(v)) return null;
+  if (!name_fr || !TRACKING_MODES.includes(input.tracking_mode) || !UOMS.includes(input.uom)) refuse();
+  const missing = (v: number | null | undefined): v is null | undefined => v === null || v === undefined || Number.isNaN(v);
+  const size = (v: number | null | undefined) => {
+    if (missing(v)) return null;
     const n = Math.round(v);
-    return n > 0 && n <= 100_000 ? n : undefined;
+    return n > 0 && n <= 100_000 ? n : refuse();
   };
-  const nonNeg = (v: number | null | undefined, fallback: number | null) => {
-    if (v === null || v === undefined || Number.isNaN(v)) return fallback;
-    return Number.isFinite(v) && v >= 0 && v < 1e9 ? Math.round(v * 1000) / 1000 : undefined;
+  const amount = (v: number | null | undefined) => (missing(v) ? null : v >= 0 && v < 1e9 ? toUnits(v, 3) : refuse());
+  const days = (v: number | undefined) => {
+    const n = Math.round(v ?? 0);
+    return n >= 0 && n <= 30 ? n : refuse();
   };
-  const length_mm = optPosInt(input.length_mm);
-  const width_mm = optPosInt(input.width_mm);
-  const thickness_mm = optPosInt(input.thickness_mm);
-  const replacement_value_tnd = nonNeg(input.replacement_value_tnd, 0);
-  const repair_cost_tnd = nonNeg(input.repair_cost_tnd, 0);
-  const low_stock_threshold = nonNeg(input.low_stock_threshold, null);
-  const buffer_days_before = Math.round(input.buffer_days_before ?? 0);
-  const buffer_days_after = Math.round(input.buffer_days_after ?? 0);
-  if (
-    length_mm === undefined ||
-    width_mm === undefined ||
-    thickness_mm === undefined ||
-    replacement_value_tnd === undefined ||
-    replacement_value_tnd === null ||
-    repair_cost_tnd === undefined ||
-    repair_cost_tnd === null ||
-    low_stock_threshold === undefined ||
-    !Number.isFinite(buffer_days_before) ||
-    !Number.isFinite(buffer_days_after) ||
-    buffer_days_before < 0 ||
-    buffer_days_before > 30 ||
-    buffer_days_after < 0 ||
-    buffer_days_after > 30
-  ) {
-    return null;
-  }
-  const home = input.home_location_id && UUID.test(input.home_location_id) ? input.home_location_id : null;
-  const pubRef = (input.public_ref ?? "").trim().slice(0, 120) || null;
   return {
     name_fr,
-    name_ar: (input.name_ar ?? "").trim().slice(0, 160) || null,
-    name_en: (input.name_en ?? "").trim().slice(0, 160) || null,
+    name_ar: optional(input.name_ar, 160),
+    name_en: optional(input.name_en, 160),
     tracking_mode: input.tracking_mode,
     consumable: Boolean(input.consumable) || input.tracking_mode === "roll",
     premium: Boolean(input.premium),
     uom: input.uom,
-    length_mm,
-    width_mm,
-    thickness_mm,
-    replacement_value_tnd,
-    repair_cost_tnd,
-    home_location_id: home,
-    buffer_days_before,
-    buffer_days_after,
-    low_stock_threshold,
-    public_ref: pubRef,
+    length_mm: size(input.length_mm),
+    width_mm: size(input.width_mm),
+    thickness_mm: size(input.thickness_mm),
+    replacement_value_millimes: amount(input.replacement_value_tnd) ?? 0,
+    repair_cost_millimes: amount(input.repair_cost_tnd) ?? 0,
+    home_location_id: input.home_location_id && UUID.test(input.home_location_id) ? input.home_location_id.toLowerCase() : null,
+    buffer_days_before: days(input.buffer_days_before),
+    buffer_days_after: days(input.buffer_days_after),
+    low_stock_threshold_milli: amount(input.low_stock_threshold),
+    public_ref: optional(input.public_ref, 120),
   };
 }
 
-/** Creates a catalogue item type (manager/admin under RLS), optionally receiving initial physical units. */
+/** Creates a catalogue item type (manager), optionally receiving initial physical units. */
 export async function createItemType(
   input: ItemTypeInput,
   initialReceive?: { quantity: number; grade: Grade },
 ): Promise<Result & { id?: string; codes?: string[]; receiveError?: ErrorKey }> {
-  if (!UUID.test(input.category_id)) return { ok: false, error: "failed" };
-  const clean = sanitizeItemType(input);
-  if (!clean) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("item_type")
-    .insert({ category_id: input.category_id, ...clean })
-    .select("id")
-    .single();
-  if (error) {
-    if (error.code === "23505") return { ok: false, error: "duplicateRef" };
-    return fail("createItemType", error);
-  }
-  if (initialReceive && initialReceive.quantity > 0) {
-    const rec = await receive(data.id, initialReceive.quantity, initialReceive.grade);
-    if (!rec.ok) return { ok: true, id: data.id, receiveError: rec.error };
-    return { ok: true, id: data.id, codes: rec.codes };
-  }
-  return { ok: true, id: data.id };
+  return act("createItemType", async (c): Promise<{ id: string; codes?: string[]; receiveError?: ErrorKey }> => {
+    const [id] = await catalog.createItemTypes(c, [{ category_id: uuidOf(input.category_id), ...cleanItemType(input) }]);
+    if (!initialReceive || !(initialReceive.quantity > 0)) return { id };
+    const rec = await receive(id, initialReceive.quantity, initialReceive.grade);
+    return rec.ok ? { id, codes: rec.codes } : { id, receiveError: rec.error };
+  });
 }
 
-/** Updates an existing catalogue item type (manager/admin under RLS; preserves category code prefix). */
+/** Updates an item type (manager); its category, and with it the code prefix, stays. */
 export async function updateItemType(id: string, input: Omit<ItemTypeInput, "category_id">): Promise<Result> {
-  if (!UUID.test(id)) return { ok: false, error: "failed" };
-  const clean = sanitizeItemType({ ...input, category_id: id });
-  if (!clean) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("item_type").update(clean).eq("id", id).select("id");
-  if (error) {
-    if (error.code === "23505") return { ok: false, error: "duplicateRef" };
-    return fail("updateItemType", error);
-  }
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+  return act("updateItemType", (c) => catalog.updateItemType(c, uuidOf(id), cleanItemType(input)));
 }
 
-/** Creates a new inventory category with a unique 3-letter code prefix (manager/admin under RLS). */
-export async function createCategory(input: {
-  code_prefix: string;
-  name_fr: string;
-  name_ar?: string | null;
-  name_en?: string | null;
-  cut_margin_mm?: number;
-  kerf_mm?: number;
-}): Promise<Result & { id?: string }> {
-  const prefix = (input.code_prefix ?? "").trim().toUpperCase();
+type CategoryInput = { name_fr: string; name_ar?: string | null; name_en?: string | null; cut_margin_mm?: number; kerf_mm?: number };
+function cleanCategory(input: CategoryInput) {
   const name_fr = (input.name_fr ?? "").trim().slice(0, 120);
-  if (!PREFIX_RE.test(prefix) || !name_fr) return { ok: false, error: "invalidFields" };
   const margin = Math.round(input.cut_margin_mm ?? 10);
-  const kerf = Math.round((input.kerf_mm ?? 0) * 10) / 10;
-  if (!Number.isFinite(margin) || !Number.isFinite(kerf) || margin < 0 || margin > 200 || kerf < 0 || kerf > 10) return { ok: false, error: "invalidFields" };
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("item_category")
-    .insert({
-      code_prefix: prefix,
-      name_fr,
-      name_ar: (input.name_ar ?? "").trim().slice(0, 120) || null,
-      name_en: (input.name_en ?? "").trim().slice(0, 120) || null,
-    })
-    .select("id")
-    .single();
-  if (error) {
-    if (error.code === "23505") return { ok: false, error: "duplicatePrefix" };
-    return fail("createCategory", error);
-  }
-  if (margin !== 10 || kerf !== 0) {
-    const { error: updErr } = await supabase.from("item_category").update({ cut_margin_mm: margin, kerf_mm: kerf }).eq("id", data.id);
-    if (updErr) return fail("createCategory margin/kerf", updErr);
-  }
-  return { ok: true, id: data.id };
+  const kerf = toUnits(Number(input.kerf_mm ?? 0), 1);
+  if (!name_fr || !(margin >= 0 && margin <= 200) || !(kerf >= 0 && kerf <= 100)) throw new Refusal("invalidFields");
+  return { name_fr, name_ar: optional(input.name_ar, 120), name_en: optional(input.name_en, 120), cut_margin_mm: margin, kerf_tenth_mm: kerf };
 }
 
-/** Updates category names and material cutting defaults without altering code_prefix (code integrity). */
-export async function updateCategory(
-  id: string,
-  input: { name_fr: string; name_ar?: string | null; name_en?: string | null; cut_margin_mm: number; kerf_mm: number },
-): Promise<Result> {
-  const name_fr = (input.name_fr ?? "").trim().slice(0, 120);
-  const margin = Math.round(input.cut_margin_mm);
-  const kerf = Math.round(input.kerf_mm * 10) / 10;
-  if (!UUID.test(id) || !name_fr || !Number.isFinite(margin) || !Number.isFinite(kerf) || margin < 0 || margin > 200 || kerf < 0 || kerf > 10) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("item_category")
-    .update({
-      name_fr,
-      name_ar: (input.name_ar ?? "").trim().slice(0, 120) || null,
-      name_en: (input.name_en ?? "").trim().slice(0, 120) || null,
-      cut_margin_mm: margin,
-      kerf_mm: kerf,
-    })
-    .eq("id", id)
-    .select("id");
-  if (error) return fail("updateCategory", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+/** Creates a category with a unique 3-letter code prefix (manager). */
+export async function createCategory(input: CategoryInput & { code_prefix: string }): Promise<Result & { id?: string }> {
+  return act("createCategory", async (c) => {
+    const prefix = (input.code_prefix ?? "").trim().toUpperCase();
+    if (!PREFIX_RE.test(prefix)) throw new Refusal("invalidFields");
+    return { id: await catalog.createCategory(c, prefix, cleanCategory(input)) };
+  });
 }
 
-/** Batch imports validated CSV item types (up to 500 rows per batch, enforced under RLS can_manage()). */
+/** Updates category names and cutting defaults; the code prefix stays (code integrity). */
+export async function updateCategory(id: string, input: CategoryInput & { cut_margin_mm: number; kerf_mm: number }): Promise<Result> {
+  return act("updateCategory", (c) => catalog.updateCategory(c, uuidOf(id, "invalidFields"), cleanCategory(input)));
+}
+
+/** Imports checked CSV item types, all or none (manager, up to 500 rows). */
 export async function importItemTypes(
   rows: (Omit<ItemTypeInput, "category_id" | "home_location_id"> & { category_prefix: string })[],
 ): Promise<Result & { imported?: number }> {
-  if (!Array.isArray(rows) || rows.length === 0 || rows.length > 500) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { data: cats, error: catErr } = await supabase.from("item_category").select("id, code_prefix");
-  if (catErr) return fail("importItemTypes cats", catErr);
-  const byPrefix = new Map((cats ?? []).map((c) => [c.code_prefix.toUpperCase(), c.id]));
-
-  const payload = [];
-  for (const r of rows) {
-    const category_id = byPrefix.get((r.category_prefix ?? "").toUpperCase());
-    if (!category_id) return { ok: false, error: "invalidFields" };
-    const clean = sanitizeItemType({ ...r, category_id, home_location_id: null });
-    if (!clean) return { ok: false, error: "invalidFields" };
-    payload.push({ category_id, ...clean });
-  }
-  const { data, error } = await supabase.from("item_type").insert(payload).select("id");
-  if (error) {
-    if (error.code === "23505") return { ok: false, error: "duplicateRef" };
-    return fail("importItemTypes", error);
-  }
-  return { ok: true, imported: data.length };
+  return act("importItemTypes", async (c) => {
+    if (!Array.isArray(rows) || rows.length === 0 || rows.length > 500) throw new Refusal("invalidFields");
+    const byPrefix = new Map((await catalog.categoryIds(c)).map((k) => [k.code_prefix, k.id]));
+    const list = rows.map((r) => {
+      const category_id = byPrefix.get((r.category_prefix ?? "").toUpperCase());
+      if (!category_id) throw new Refusal("invalidFields");
+      return { category_id, ...cleanItemType({ ...r, home_location_id: null }) };
+    });
+    return { imported: (await catalog.createItemTypes(c, list)).length };
+  });
 }
 
 /** Creates `quantity` labelled units of an item type at reception. */
 export async function receive(itemTypeId: string, quantity: number, grade: Grade): Promise<Result & { codes?: string[] }> {
-  if (!UUID.test(itemTypeId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 200 || !GRADES.includes(grade)) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { data: reception } = await supabase.from("location").select("id").eq("code", "LOC-RECEPTION").maybeSingle();
-  if (!reception) return { ok: false, error: "unknownSlot" };
-  const { data, error } = await supabase
-    .from("unit")
-    .insert(Array.from({ length: quantity }, () => ({ item_type_id: itemTypeId, location_id: reception.id, grade })))
-    .select("code");
-  return error ? fail("receive", error) : { ok: true, codes: data.map((u) => u.code).sort() };
+  return act("receive", async (c) => {
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 200 || !GRADES.includes(grade)) throw new Refusal("failed");
+    return { codes: await receiving.receive(c, uuidOf(itemTypeId), quantity, grade) };
+  });
 }
 
 /** Settings › scan test run: one fresh unit of the test item type (created on first use). */
 export async function createTestUnit(): Promise<Result & { codes?: string[] }> {
-  const supabase = await createClient();
-  const { data: type } = await supabase.from("item_type").select("id").eq("public_ref", TEST_ITEM_REF).maybeSingle();
-  if (type) return receive(type.id, 1, "A");
-  const { data: category } = await supabase.from("item_category").select("id").order("code_prefix").limit(1).maybeSingle();
-  if (!category) return { ok: false, error: "failed" };
-  const made = await createItemType(
-    {
-      category_id: category.id,
-      name_fr: "TEST · Unité de test scan (QR + code-barres)",
-      name_ar: "اختبار · وحدة اختبار المسح",
-      tracking_mode: "unit",
-      consumable: false,
-      uom: "pc",
-      replacement_value_tnd: 0,
-      repair_cost_tnd: 0,
-      buffer_days_before: 0,
-      buffer_days_after: 0,
-      public_ref: TEST_ITEM_REF,
-    },
-    { quantity: 1, grade: "A" },
-  );
-  return made.ok && made.codes ? { ok: true, codes: made.codes } : { ok: false, error: made.ok ? (made.receiveError ?? "failed") : made.error };
+  return act("createTestUnit", async (c) => {
+    let id = await catalog.testItemType(c);
+    if (!id) {
+      const [category] = await catalog.categoryIds(c);
+      if (!category) throw new Refusal("failed");
+      [id] = await catalog.createItemTypes(c, [
+        {
+          category_id: category.id,
+          ...cleanItemType({
+            name_fr: "TEST · Unité de test scan (QR + code-barres)",
+            name_ar: "اختبار · وحدة اختبار المسح",
+            tracking_mode: "unit",
+            consumable: false,
+            uom: "pc",
+            replacement_value_tnd: 0,
+            repair_cost_tnd: 0,
+            buffer_days_before: 0,
+            buffer_days_after: 0,
+            public_ref: TEST_ITEM_REF,
+          }),
+        },
+      ]);
+    }
+    return { codes: await receiving.receive(c, id, 1, "A") };
+  });
 }
 
 /* ---------------------------------------------------------------- staff accounts (admin) */
 
-// The secret key bypasses RLS, so every use is behind this admin check.
-async function adminClient() {
-  const staff = await getStaff();
-  if (staff?.role !== "admin") return null;
-  return createServiceClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
-const ROLES: Enums["app_role"][] = ["admin", "manager", "team_lead", "worker", "viewer"];
+type Role = Row["app_user"]["role"];
 
 export async function createUser(form: FormData): Promise<Result> {
-  const admin = await adminClient();
-  if (!admin) return { ok: false, error: "forbidden" };
-  const role = text(form, "role") as Enums["app_role"];
-  const password = String(form.get("password") ?? "");
-  if (!ROLES.includes(role) || password.length < PASSWORD_MIN || !text(form, "name")) return { ok: false, error: "weakPassword" };
-  const { data, error } = await admin.auth.admin.createUser({
-    email: text(form, "email"),
-    password,
-    email_confirm: true,
-    user_metadata: { full_name: text(form, "name") },
-  });
-  if (error) return { ok: false, error: /already/i.test(error.message) ? "emailTaken" : "failed" };
-  const language = ["fr", "en", "ar"].includes(text(form, "language")) ? text(form, "language") : "fr";
-  const { error: roleError } = await admin.from("app_user").update({ role, language }).eq("id", data.user.id);
-  return roleError ? fail("createUser", roleError) : { ok: true };
+  return act("createUser", (c) =>
+    users.createUser(c, {
+      email: text(form, "email"),
+      password: String(form.get("password") ?? ""),
+      name: text(form, "name"),
+      role: text(form, "role") as Role,
+      language: localeOf(form.get("language")) as Row["app_user"]["language"],
+    }),
+  );
 }
 
-export async function setUser(id: string, role: Enums["app_role"], active: boolean): Promise<Result> {
-  const staff = await getStaff();
-  if (!UUID.test(id) || !ROLES.includes(role)) return { ok: false, error: "failed" };
-  // An admin cannot lock themselves out.
-  if (staff?.id === id && (role !== "admin" || !active)) return { ok: false, error: "forbidden" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("app_user").update({ role, active }).eq("id", id).select("id");
-  if (error) return fail("setUser", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+export async function setUser(id: string, role: Role, active: boolean): Promise<Result> {
+  return act("setUser", (c) => users.setUser(c, uuidOf(id), role, Boolean(active)));
 }
 
 /* ---------------------------------------------------------------- exceptions, missing units, write-offs (team lead) */
 
-const uuid = (form: FormData, key: string) => (UUID.test(text(form, key)) ? text(form, key) : null);
+const uuid = (form: FormData, key: string, hint: ErrorKey = "failed") => uuidOf(text(form, key), hint);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** An empty field is null; anything else must be a number in range, or the form is refused (undefined). */
+/** An empty field is null; anything else must be a number in range, or the form is refused. */
 const numberIn = (form: FormData, key: string, min: number, max: number) => {
   const raw = text(form, key).replace(",", ".");
   if (!raw) return null;
   const n = Number(raw);
-  return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
+  if (!(Number.isFinite(n) && n >= min && n <= max)) throw new Refusal("invalidFields");
+  return n;
+};
+/** A whole number that must be there. */
+const wholeIn = (form: FormData, key: string, min: number, max: number) => {
+  const n = numberIn(form, key, min, max);
+  if (n === null || !Number.isInteger(n)) throw new Refusal("invalidFields");
+  return n;
 };
 
 export async function resolveException(form: FormData): Promise<Result> {
-  const id = uuid(form, "exception");
-  const staff = await getStaff();
-  if (!id || !staff) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("scan_exception").update({ resolved_at: new Date().toISOString(), resolved_by: staff.id }).eq("id", id).select("id");
-  if (error) return fail("resolveException", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+  return act("resolveException", (c) => counts.resolveException(c, uuid(form, "exception")));
 }
 
 /** Declares a unit missing, or takes it out of the stock for good. Fields: id, unit (code), to (missing | write_off), note. */
 export async function removeUnit(form: FormData): Promise<Result> {
-  const id = uuid(form, "id");
-  const missing = text(form, "to") === "missing";
-  if (!id || (!missing && text(form, "to") !== "write_off")) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const code = text(form, "unit").toUpperCase();
-  const [{ data: unit }, { data: to }, staff] = await Promise.all([
-    supabase.from("unit").select("id").eq("code", code).maybeSingle(),
-    supabase.from("location").select("id").eq("code", missing ? "LOC-MISSING" : "LOC-WRITTENOFF").single(),
-    getStaff(),
-  ]);
-  if (!unit) return { ok: false, error: "unknownUnit" };
-  const { error } = await supabase
-    .from("movement")
-    .insert({ id, unit_id: unit.id, kind: missing ? "count_adjust" : "write_off", to_location_id: to!.id, note: text(form, "note").slice(0, 500) || null });
-  if (error && error.code !== "23505") return fail("removeUnit", error);
-  // "Not found in its slot" is settled by either answer.
-  const { error: open } = await supabase
-    .from("scan_exception")
-    .update({ resolved_at: new Date().toISOString(), resolved_by: staff!.id })
-    .eq("unit_code", code)
-    .eq("reason", "countMissing")
-    .is("resolved_at", null);
-  return open ? fail("removeUnit exceptions", open) : { ok: true };
+  return act("removeUnit", async (c) => {
+    const missing = text(form, "to") === "missing";
+    if (!missing && text(form, "to") !== "write_off") throw new Refusal("failed");
+    await movements.move(c, {
+      id: uuid(form, "id"),
+      unit: text(form, "unit").toUpperCase(),
+      kind: missing ? "count_adjust" : "write_off",
+      to: missing ? "LOC-MISSING" : "LOC-WRITTENOFF",
+      note: text(form, "note").slice(0, 500) || null,
+    });
+  });
 }
 
 /* ---------------------------------------------------------------- repairs and cleaning (team lead) */
 
 export async function addProvider(form: FormData): Promise<Result> {
-  const name = text(form, "name").slice(0, 120);
-  const service = ["repair", "cleaning", "both"].find((s) => s === text(form, "service"));
-  if (!name || !service) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  // The database gives the provider its own location; the placeholder id is replaced there.
-  const { error } = await supabase
-    .from("provider")
-    .insert({ name, service, phone: text(form, "phone").slice(0, 40) || null, address: text(form, "address").slice(0, 200) || null } as Database["public"]["Tables"]["provider"]["Insert"]);
-  return error ? fail("addProvider", error) : { ok: true };
+  return act("addProvider", async (c) => {
+    const name = text(form, "name").slice(0, 120);
+    const kind = (["repair", "cleaning", "both"] as const).find((s) => s === text(form, "service"));
+    if (!name || !kind) throw new Refusal("invalidFields");
+    await service.addProvider(c, { name, service: kind, phone: text(form, "phone").slice(0, 40) || null, address: text(form, "address").slice(0, 200) || null });
+  });
 }
 
 /** Fields: id, kind, provider (empty: our workshop), unit… (codes), more (codes typed or scanned), expected, estimate, reason. */
 export async function openServiceOrder(form: FormData): Promise<Result> {
-  const id = uuid(form, "id");
-  const kind = ["repair", "cleaning"].find((k) => k === text(form, "kind"));
-  const estimate = numberIn(form, "estimate", 0, 1e7);
-  const expected = text(form, "expected");
-  const typed = text(form, "more").split(/[\s,;]+/).filter(Boolean).map((x) => extractCode(x, "qwerty") ?? x);
-  const units = [...new Set([...form.getAll("unit").map(String), ...typed])];
-  if (!id || !kind || estimate === undefined || (expected && !DATE.test(expected)) || !units.length || units.length > 200) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("open_service_order", {
-    p_id: id,
-    p_kind: kind,
-    p_units: units,
-    // The generated types do not know these arguments accept null.
-    p_provider: uuid(form, "provider") as string,
-    p_expected: (expected || null) as string,
-    p_estimate: estimate as number,
-    p_reason: (text(form, "reason").slice(0, 500) || null) as string,
+  return act("openServiceOrder", async (c) => {
+    const kind = (["repair", "cleaning"] as const).find((k) => k === text(form, "kind"));
+    const estimate = numberIn(form, "estimate", 0, 1e7);
+    const expected = text(form, "expected");
+    const typed = text(form, "more").split(/[\s,;]+/).filter(Boolean).map((x) => extractCode(x, "qwerty") ?? x);
+    const units = [...new Set([...form.getAll("unit").map(String), ...typed])];
+    if (!kind || (expected && !DATE.test(expected)) || !units.length || units.length > 200) throw new Refusal("invalidFields");
+    await service.openServiceOrder(c, {
+      id: uuid(form, "id", "invalidFields"),
+      kind,
+      units,
+      provider_id: UUID.test(text(form, "provider")) ? uuid(form, "provider") : null,
+      expected_return: expected || null,
+      estimated_cost_millimes: estimate === null ? null : toUnits(estimate, 3),
+      reason: text(form, "reason").slice(0, 500) || null,
+    });
   });
-  return !error || error.code === "23505" ? { ok: true } : fail("openServiceOrder", error);
 }
 
 export async function returnServiceUnit(form: FormData): Promise<Result> {
-  const order = uuid(form, "order");
-  const unit = uuid(form, "unit");
-  const grade = GRADES.find((g) => g === text(form, "grade"));
-  if (!order || !unit || !grade) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("return_service_unit", { p_order: order, p_unit: unit, p_grade: grade });
-  return error ? fail("returnServiceUnit", error) : { ok: true };
+  return act("returnServiceUnit", async (c) => {
+    const grade = GRADES.find((g) => g === text(form, "grade"));
+    if (!grade) throw new Refusal("failed");
+    await service.returnServiceUnit(c, uuid(form, "order"), uuid(form, "unit"), grade);
+  });
 }
 
 export async function setServiceCost(form: FormData): Promise<Result> {
-  const order = uuid(form, "order");
-  const cost = numberIn(form, "cost", 0, 1e7);
-  if (!order || cost === undefined) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("service_order").update({ actual_cost_tnd: cost }).eq("id", order).select("id");
-  if (error) return fail("setServiceCost", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+  return act("setServiceCost", async (c) => {
+    const cost = numberIn(form, "cost", 0, 1e7);
+    await service.setServiceCost(c, uuid(form, "order", "invalidFields"), cost === null ? null : toUnits(cost, 3));
+  });
 }
 
 /* ---------------------------------------------------------------- kits (manager) */
 
 export async function addKit(form: FormData): Promise<Result> {
-  const name_fr = text(form, "name_fr").slice(0, 160);
-  if (!name_fr) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { error } = await supabase.from("kit").insert({ name_fr, name_ar: text(form, "name_ar").slice(0, 160) || null });
-  return error ? fail("addKit", error) : { ok: true };
+  return act("addKit", async (c) => {
+    const name_fr = text(form, "name_fr").slice(0, 160);
+    if (!name_fr) throw new Refusal("invalidFields");
+    await catalog.addKit(c, name_fr, text(form, "name_ar").slice(0, 160) || null);
+  });
 }
 
 /** Sets the quantity of one item type in a kit; 0 removes it. */
 export async function setKitLine(form: FormData): Promise<Result> {
-  const kit_id = uuid(form, "kit");
-  const item_type_id = uuid(form, "item");
-  const quantity = numberIn(form, "quantity", 0, 5000);
-  if (!kit_id || !item_type_id || quantity == null || !Number.isInteger(quantity)) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const line = supabase.from("kit_line");
-  const { data: existing } = await line.select("id").eq("kit_id", kit_id).eq("item_type_id", item_type_id).maybeSingle();
-  if (!existing && !quantity) return { ok: true };
-  const { error } = !existing
-    ? await line.insert({ kit_id, item_type_id, quantity })
-    : quantity
-      ? await line.update({ quantity }).eq("id", existing.id)
-      : await line.delete().eq("id", existing.id);
-  return error ? fail("setKitLine", error) : { ok: true };
+  return act("setKitLine", (c) => catalog.setKitLine(c, uuid(form, "kit", "invalidFields"), uuid(form, "item", "invalidFields"), wholeIn(form, "quantity", 0, 5000)));
 }
 
 export async function archiveKit(form: FormData): Promise<Result> {
-  const id = uuid(form, "kit");
-  if (!id) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("kit").update({ archived: true }).eq("id", id).select("id");
-  if (error) return fail("archiveKit", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+  return act("archiveKit", (c) => catalog.archiveKit(c, uuid(form, "kit")));
 }
 
 export async function reserveKit(form: FormData): Promise<Result> {
-  const event = uuid(form, "event");
-  const kit = uuid(form, "kit");
-  const times = numberIn(form, "times", 1, 1000);
-  if (!event || !kit || !times || !Number.isInteger(times)) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("reserve_kit", { p_event: event, p_kit: kit, p_times: times });
-  return error ? fail("reserveKit", error) : { ok: true };
+  return act("reserveKit", (c) => events.reserveKit(c, uuid(form, "event", "invalidFields"), uuid(form, "kit", "invalidFields"), wholeIn(form, "times", 1, 1000)));
 }
 
 /* ---------------------------------------------------------------- locations (manager) */
 
 export async function addRack(form: FormData): Promise<Result> {
-  const zone = uuid(form, "zone");
-  const [levels, slots, capacity] = [numberIn(form, "levels", 1, 10), numberIn(form, "slots", 1, 20), numberIn(form, "capacity", 1, 10_000)];
-  if (!zone || ![levels, slots, capacity].every(Number.isInteger)) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("add_rack", { p_zone: zone, p_levels: levels!, p_slots: slots!, p_capacity: capacity! });
-  return error ? fail("addRack", error) : { ok: true };
+  return act("addRack", async (c) => {
+    await locations.addRack(c, uuid(form, "zone", "invalidFields"), wholeIn(form, "levels", 1, 10), wholeIn(form, "slots", 1, 20), wholeIn(form, "capacity", 1, 10_000));
+  });
 }
 
 export async function setCapacity(form: FormData): Promise<Result> {
-  const id = uuid(form, "location");
-  const capacity = numberIn(form, "capacity", 1, 10_000);
-  if (!id || !Number.isInteger(capacity)) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("location").update({ capacity }).eq("id", id).select("id");
-  if (error) return fail("setCapacity", error);
-  return data.length ? { ok: true } : { ok: false, error: "forbidden" };
+  return act("setCapacity", (c) => locations.setCapacity(c, uuid(form, "location", "invalidFields"), wholeIn(form, "capacity", 1, 10_000)));
 }
 
 /* ---------------------------------------------------------------- counts and consumables (worker) */
 
-export type CountResult = { expected: number; missing: string[]; moved: string[]; refused: { code: string; reason: ErrorKey }[] };
-
-export async function countSlot(id: string, slot: string, codes: string[]): Promise<Result & { count?: CountResult }> {
-  if (!UUID.test(id) || !Array.isArray(codes) || codes.length > 500) return { ok: false, error: "failed" };
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("count_slot", { p_id: id, p_slot: slot, p_codes: codes.map(String) });
-  return error ? fail("countSlot", error) : { ok: true, count: data as unknown as CountResult };
+export async function countSlot(id: string, slot: string, codes: string[]): Promise<Result & { count?: counts.CountResult }> {
+  return act("countSlot", async (c) => {
+    if (!Array.isArray(codes) || codes.length > 500) throw new Refusal("failed");
+    return { count: await counts.countSlot(c, uuidOf(id), String(slot), codes.map(String)) };
+  });
 }
 
 /** Metres taken from a roll, for an event or for the warehouse. Fields: id, unit (code), metres, event (code, may be empty). */
 export async function consume(form: FormData): Promise<Result> {
-  const id = uuid(form, "id");
-  const metres = numberIn(form, "metres", 0.01, 100_000);
-  if (!id || !metres) return { ok: false, error: "invalidFields" };
-  const supabase = await createClient();
-  const [{ data: unit }, { data: event }] = await Promise.all([
-    supabase.from("unit").select("id").eq("code", text(form, "unit")).maybeSingle(),
-    supabase.from("event").select("id").eq("code", text(form, "event")).maybeSingle(),
-  ]);
-  if (!unit) return { ok: false, error: "unknownUnit" };
-  if (text(form, "event") && !event) return { ok: false, error: "eventClosed" };
-  const { error } = await supabase.from("movement").insert({ id, unit_id: unit.id, kind: "consume", quantity: metres, event_id: event?.id ?? null });
-  return !error || error.code === "23505" ? { ok: true } : fail("consume", error);
+  return act("consume", async (c) => {
+    const metres = numberIn(form, "metres", 0.01, 100_000);
+    if (!metres) throw new Refusal("invalidFields");
+    await movements.move(c, { id: uuid(form, "id", "invalidFields"), unit: text(form, "unit"), kind: "consume", to: null, event: text(form, "event") || null, quantity_milli: toUnits(metres, 3) });
+  });
 }
