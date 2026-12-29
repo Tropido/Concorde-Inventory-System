@@ -13,11 +13,11 @@
     "cf:build": "node scripts/cf-build.mjs",
     "typecheck": "tsc --noEmit",
     "clean": "node -e \"for (const p of ['.next', 'out', 'tsconfig.tsbuildinfo']) require('fs').rmSync(p, { recursive: true, force: true })\"",
-    "test": "node --test lib/*.test.ts",
+    "test": "node --test \"lib/*.test.ts\" \"lib/server/*.test.mjs\" \"scripts/migrate/*.test.mjs\"",
     "db:push": "node --env-file=.env.local scripts/db.mjs db push --yes",
     "db:seed": "node --env-file=.env.local scripts/db.mjs db push --include-seed --yes",
     "db:query": "node --env-file=.env.local scripts/db.mjs db query",
-    "user:create": "node --env-file=.env.local scripts/create-user.mjs",
+    "user:create": "node scripts/create-user.mjs",
     "db:types": "node scripts/db-types.mjs"
   },
   "dependencies": {

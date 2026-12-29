@@ -15,7 +15,7 @@ the Worker `concorde-inventory-staging` are not touched, no `.env` file in this 
 - [x] 0. Worktree, packages, starting point (typecheck clean, 66 of 66 tests, 2026-12-29)
 - [x] 1. Export both projects (2026-12-29); live schema compared with the migration files
 - [x] 2. D1 schema; databases and test bucket; Staging imported: IDENTICAL, 23 source tables, 24,002 rows, 293,372 fields, 2 files; all totals same (2026-12-29)
-- [ ] 3. Logic, login, permissions, with old-behaviour tests
+- [x] 3. Logic, login, permissions, with old-behaviour tests: 588 actions and rights and 344 reads agree with the old database, 14 concurrency tests, 6 login tests, policy map 65 of 65 (2026-12-29)
 - [ ] 4. Supabase calls replaced and packages removed; docs; service worker check
 - [ ] 5. Workers configuration and build
 - [ ] 6. Leak check, test Worker deployed
@@ -64,18 +64,36 @@ the Worker `concorde-inventory-staging` are not touched, no `.env` file in this 
 - [x] 0. Worktree, packages, starting point (typecheck clean, 66 of 66 tests, 2026-12-29)
 - [x] 1. Export both projects (2026-12-29); live schema compared with the migration files
 - [ ] 2. D1 schema; databases and test bucket; Staging imported and IDENTICAL
-- [ ] 3. Logic, login, permissions, with old-behaviour tests
+- [x] 3. Logic, login, permissions, with old-behaviour tests: 588 actions and rights and 344 reads agree with the old database, 14 concurrency tests, 6 login tests, policy map 65 of 65 (2026-12-29)
 - [ ] 4. Supabase calls replaced and packages removed; docs; service worker check
 - [ ] 5. Workers configuration and build
 - [ ] 6. Leak check, test Worker deployed
 - [ ] 7. Tests on the deployed address
 - [ ] 8. Production data copied and proven
-
-STOP after 8: `concorde-inventory` is not deployed without Yassine's go.
-
-## Decisions
-
-.
 - Production has 10 accounts, 3 of them banned, deleted or unconfirmed in Supabase Auth: they must stay locked out.
+- Production has only the first five migrations (20261215120000 is missing too, and with it the bucket product-images),
+  so phase 8 starts from five and applies 20261215120000 and the four 20261224*.
+
+### How the server code works (`lib/server`)
+
+- Every function takes `c` (database, files, who asks) and starts with `allow(c, right)`. `context.ts` alone makes `c`.
+- A change is `change(c, async (t) => …)`: what it read is read again at the start of the one batch, through `_assert`.
+  If something moved in between, the batch rolls back and the change is decided again.
+- Tests: `scripts/migrate/parity.mjs` does the same actions in the old database (PGlite, old migrations) and on D1,
+  as every role, and compares answers, rows and screens. `docs/POLICY-MAP.md` is checked against the old policies.
+- Sessions last 30 days from the sign-in and are not extended. 30 sign-in attempts per address in this and the last
+  five minutes. Better Auth has no public address: only the sign-in and sign-out actions use it.
+
+### Where the new app answers differently, on purpose
+
+- The role is checked before the business rule, so a wrong role always reads "forbidden".
+- Quantity 0 on a line that does not exist: the old app said "ok" to anyone, the new one refuses a wrong role.
+- A new category's audit row shows its real cutting margin and saw width (the old one logged the defaults).
+- A refused offline scan sent again gets the same refusal; the old app could apply it on a later try.
+- A refused event leaves no gap in the event numbers.
+- `cut_unit` without a plan is not ported: nothing called it. Cut geometry allows 0.000001 mm of rounding.
 
 ## Open
+
+- The old projects give `anon` and `authenticated` all rights on later tables by default; only row-level security
+  protects them. Not changed: Supabase is read-only here.

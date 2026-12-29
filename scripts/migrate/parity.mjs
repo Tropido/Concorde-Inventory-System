@@ -15,6 +15,7 @@ import { addProvider, openServiceOrder, returnServiceUnit, setServiceCost } from
 import { dry } from "../../lib/server/testing.mjs";
 import { setUser } from "../../lib/server/users.ts";
 import { toUnits } from "../../lib/server/units.ts";
+import { readsAgree } from "./reads.mjs";
 import { USERS, id, world } from "./world.mjs";
 
 const unit = (code) => `(select id from public.unit where code = '${code}')`;
@@ -441,4 +442,11 @@ export function run(part, parts) {
     }
     assert.ok(found > 5);
   });
+
+  if (part === 0)
+    test("every screen reads the same rows, and only for active staff", async (t) => {
+      const { cases, rows } = await readsAgree(w);
+      t.diagnostic(`${cases} reads compared, ${rows} of them not empty`);
+      assert.ok(rows > cases * 0.7);
+    });
 }
