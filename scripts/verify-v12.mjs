@@ -1,14 +1,9 @@
 // Read-only Playwright verification for Concorde Stock V1.2 (Catalogue V2, Dual Labels, Scanner Diagnostics, RTL).
-// Never submits any mutation to Supabase. Usage: node --env-file=.env.local scripts/verify-v12.mjs [baseUrl]
-import { readFileSync } from "node:fs";
+// Never submits anything. Usage: node scripts/verify-v12.mjs [baseUrl]   (default: the test Worker)
 import { chromium } from "playwright";
+import { APP, accounts } from "./worker.mjs";
 
-const BASE = process.argv[2] ?? "http://localhost:3123";
-const accounts = Object.fromEntries(
-  [...readFileSync("guides/accounts.local.md", "utf8").matchAll(/^\| (\w+) \| [^|]+ \| (\S+) \| `([^`]+)` \|$/gm)].map(
-    (m) => [m[1], { email: m[2], password: m[3] }],
-  ),
-);
+const BASE = process.argv[2] ?? APP;
 
 const results = [];
 const check = (id, name, ok, detail = "") => {

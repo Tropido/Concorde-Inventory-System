@@ -36,15 +36,15 @@ git config --local user.email "<your GitHub email>"
 npm ci
 npm cache clean --force
 npx next telemetry disable
-npx supabase --version        # must print 2.119.0 (v3 targets the local stack)
+npx wrangler login            # the Cloudflare account, in the browser
 ```
 
-Copy `.env.local` from the old PC (or rebuild it from `.env.example`): 4 keys, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_DB_URL`. Copy `guides/accounts.local.md` too (demo passwords, git-ignored).
-
-Prove the remote database connects:
+Local secrets live in `.dev.vars` (git-ignored): copy `dev.vars.example` and put any 32 characters or more in `BETTER_AUTH_SECRET`. Never create a `.env` file: OpenNext would copy it into the Worker. Copy `guides/accounts.local.md` from the old PC (demo passwords, git-ignored).
 
 ```powershell
-npm run db:query -- "select count(*) from public.unit"
+npm run db:local              # local D1 in .wrangler/, from migrations/
+npm run user:create -- --to local --email you@example.com --password "..." --name "Your Name" --role admin
+npm run db:query -- "select count(*) from unit"    # proves the login on the test database
 ```
 
 Check everything:
@@ -81,27 +81,15 @@ gh auth setup-git             # git push uses the gh login
 git push --dry-run
 ```
 
-### Supabase MCP (Claude Code)
+### Cloudflare
 
-Scoped to this project, read-only, stored in your local Claude Code config (not committed):
+| What | Test | Final (not deployed yet) |
+| --- | --- | --- |
+| Worker | `concorde-inventory-d1` (`wrangler.jsonc`) | `concorde-inventory` (`wrangler.production.jsonc`) |
+| D1 | `concorde-inventory-test` | `concorde-inventory` |
+| R2, private | `concorde-inventory-test-files` | `concorde-system-inventory` |
 
-```powershell
-claude mcp add --transport http supabase "https://mcp.supabase.com/mcp?project_ref=<project-ref>&read_only=true"
-```
-
-`<project-ref>` is the subdomain of `NEXT_PUBLIC_SUPABASE_URL` in `.env.local`. Then authenticate in a regular terminal (not the IDE panel): `claude`, type `/mcp`, pick `supabase`, then Authenticate. A browser window opens; no access token needed.
-
-### Vercel
-
-```powershell
-claude mcp add --transport http vercel https://mcp.vercel.com
-npx vercel login
-npx vercel link               # pick the existing Concorde Stock project; creates .vercel/ (git-ignored)
-npx vercel env ls             # must list the 4 keys from .env.example
-npm cache clean --force
-```
-
-Authenticate the MCP the same way: `/mcp`, `vercel`, Authenticate.
+Secrets of a Worker: `BETTER_AUTH_SECRET` (changing it signs everybody out) and, on the test Worker only, `DEMO_LOGINS`. Send them through stdin: `npx wrangler secret bulk`. Build and deploy: see CLAUDE.md. A new schema file goes to the test database with `npx wrangler d1 migrations apply DB --remote`.
 
 ### Graphify
 
@@ -179,6 +167,6 @@ Kept generic in the code, not tested or tuned yet. Next session, on Android Chro
 
 - Playwright's own Chromium and ffmpeg: `npx playwright install chromium ffmpeg` (about 160 MB), then `PLAYWRIGHT_CHANNEL=chromium` for the scripts. Without it they use Edge, and the walkthrough records no video.
 - System ffmpeg on PATH (`winget install Gyan.FFmpeg`, about 200 MB) for the overview video. Without it `scripts/guides.mjs` builds the PDFs only.
-- Guide rebuild with video: app running on port 3123 (`npm run build`, then `npx next start -p 3123`), `VIDEO=1 node --env-file=.env.local scripts/walkthrough.mjs`, then `node scripts/guides.mjs`.
+- Guide rebuild with video: `VIDEO=1 node scripts/walkthrough.mjs --allow-staging-write`, then `node scripts/guides.mjs`.
 - Graphify: see §4 and §6.
-- The walkthrough writes a whole event to the database each run (an event, reservations, movements, a cut mirror). Run it on a test project.
+- The walkthrough writes a whole event to the database each run (an event, reservations, movements, a cut mirror). It only runs on the test Worker.

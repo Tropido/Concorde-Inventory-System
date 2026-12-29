@@ -1,15 +1,11 @@
 // Read-only interaction checks for the motion/typography refresh, in the installed Edge. Nothing here
 // saves: it clicks navigation, the design-system specimens (local state), wizard Next/Back and types in
-// a form it never submits. Usage: node --env-file=.env.local scripts/ui-interactions.mjs [baseUrl]
-// (app running, e.g. `npx next start -p 3123`; needs guides/accounts.local.md). Exits 1 on any failure.
-import { readFileSync } from "node:fs";
+// a form it never submits. Usage: node scripts/ui-interactions.mjs [baseUrl]
+// (default: the test Worker; needs guides/accounts.local.md). Exits 1 on any failure.
 import { chromium } from "playwright";
-import { createClient } from "@supabase/supabase-js";
+import { APP, accounts, sql } from "./worker.mjs";
 
-const BASE = process.argv[2] ?? "http://localhost:3123";
-const accounts = Object.fromEntries(
-  [...readFileSync("guides/accounts.local.md", "utf8").matchAll(/^\| (\w+) \| [^|]+ \| (\S+) \| `([^`]+)` \|$/gm)].map((m) => [m[1], { email: m[2], password: m[3] }]),
-);
+const BASE = process.argv[2] ?? APP;
 const results = [];
 const check = (id, name, ok, detail = "") => {
   results.push({ id, name, ok: !!ok, detail });
@@ -170,9 +166,7 @@ async function session(role, opts = {}) {
 
 /* ---------------------------------------------------------------- worker phone: cut wizard steps (never confirmed) */
 {
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } });
-  await db.auth.signInWithPassword(accounts.worker);
-  const { data: piece } = await db.from("unit").select("code, item_type!inner(tracking_mode, length_mm, width_mm)").eq("item_type.tracking_mode", "material").eq("status", "available").not("item_type.length_mm", "is", null).limit(1).maybeSingle();
+  const [piece] = await sql`select u.code from unit u join item_type t on t.id = u.item_type_id where t.tracking_mode = 'material' and u.status = 'available' and t.length_mm is not null limit 1`;
   for (const locale of ["fr", "ar"]) {
     const { context, page, errors } = await session("worker", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     if (!piece) {

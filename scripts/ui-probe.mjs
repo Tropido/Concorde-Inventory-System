@@ -1,18 +1,16 @@
 // Read-only UI probe: signs in as the demo manager, opens every screen (GET only, no button that
 // writes is pressed), and records lab timings, layout shift, page-level overflow, console errors
 // and screenshots at several widths. Used for the before/after comparison of the design refresh.
-// Usage: node scripts/ui-probe.mjs <outDir> [baseUrl]   (app running, e.g. `npx next start -p 3123`;
+// Usage: node scripts/ui-probe.mjs <outDir> [baseUrl]   (default: the test Worker;
 // needs guides/accounts.local.md; uses the installed Edge like scripts/walkthrough.mjs)
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { APP, accounts } from "./worker.mjs";
 
 const OUT = process.argv[2] ?? "probe";
-const BASE = process.argv[3] ?? "http://localhost:3123";
+const BASE = process.argv[3] ?? APP;
 const RUNS = Number(process.env.RUNS ?? 3);
 mkdirSync(OUT, { recursive: true });
-const accounts = Object.fromEntries(
-  [...readFileSync("guides/accounts.local.md", "utf8").matchAll(/^\| (\w+) \| [^|]+ \| (\S+) \| `([^`]+)` \|$/gm)].map((m) => [m[1], { email: m[2], password: m[3] }]),
-);
 
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "msedge" });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "fr-FR", reducedMotion: process.env.REDUCED === "1" ? "reduce" : "no-preference" });

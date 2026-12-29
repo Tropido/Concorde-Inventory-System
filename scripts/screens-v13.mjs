@@ -1,53 +1,39 @@
-// V1.3 screens in a real browser (installed Edge) against a Staging build on :3123 (see offline-check.mjs):
-//   node --env-file=.env.staging.local scripts/screens-v13.mjs --allow-staging-write [screenshot dir]
+// V1.3 screens in a real browser (installed Edge) on the test Worker:
+//   node scripts/screens-v13.mjs --allow-staging-write [screenshot dir]
 // Counts, exceptions, repairs, kits, consumables, locations, event report; then every new page is
 // opened in every language, on desktop and phone, and checked for sideways overflow and raw keys.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
-import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright";
+import { APP, accounts, act, asRole, form, interlock, ok, redirectOf, sql } from "./worker.mjs";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-if (!process.argv.includes("--allow-staging-write") || !url || url !== process.env.STAGING_SUPABASE_URL) {
-  console.error("REFUSED: Staging only, with --allow-staging-write.");
-  process.exit(2);
-}
-const APP = process.env.APP_URL ?? "http://localhost:3123";
+interlock();
 const shots = process.argv.slice(2).find((a) => !a.startsWith("--"));
 if (shots) mkdirSync(shots, { recursive: true });
 const fr = JSON.parse(readFileSync("messages/fr.json", "utf8"));
-const account = (role) => readFileSync("guides/accounts.local.md", "utf8").match(new RegExp(`^\\| ${role} \\| [^|]+ \\| (\\S+) \\| \`([^\`]+)\``, "m")).slice(1);
-const db = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } });
-const ok = ({ data, error }) => (assert.equal(error, null, error?.message), data);
-{
-  const [email, password] = account("manager");
-  ok(await db.auth.signInWithPassword({ email, password }));
-}
 const tag = randomUUID().slice(0, 6).toUpperCase();
-const place = (code) => db.from("location").select("id").eq("code", code).single().then(ok);
-const [reception, dispatchZone, eventsPlace, category, zone] = await Promise.all([
-  place("LOC-RECEPTION"),
-  place("LOC-DISPATCH"),
-  place("LOC-EVENTS"),
-  db.from("item_category").select("id").eq("code_prefix", "CHR").single().then(ok),
-  place("LOC-F"),
-]);
+const [manager, [category], [zone]] = await Promise.all([asRole("manager"), sql`select id from item_category where code_prefix = 'CHR'`, sql`select id from location where code = 'LOC-F'`]);
 // A rack of its own: counting a stocked slot would report real stock as absent.
-const rack = ok(await db.rpc("add_rack", { p_zone: zone.id, p_levels: 1, p_slots: 1, p_capacity: 10 }));
-const slot = ok(await db.from("location").select("id, code").eq("code", `${rack}-L1-S1`).single());
-const type = ok(await db.from("item_type").insert({ category_id: category.id, name_fr: `E2E écran ${tag}`, replacement_value_tnd: 120, repair_cost_tnd: 30 }).select("id, name_fr").single());
-const newUnit = async (grade) => ok(await db.from("unit").insert({ item_type_id: type.id, location_id: reception.id, grade }).select("id, code").single());
-const move = async (unit, kind, to, more = {}) => ok(await db.from("movement").insert({ id: randomUUID(), unit_id: unit.id, kind, to_location_id: to.id, ...more }));
+ok(await act(manager, "addRack", form({ zone: zone.id, levels: "1", slots: "1", capacity: "10" })));
+const [slot] = await sql`select id, code from location where code like 'LOC-F-R%-L1-S1' order by code desc limit 1`;
+const rack = slot.code.replace("-L1-S1", "");
+const type = { name_fr: `E2E écran ${tag}` };
+type.id = ok(await act(manager, "createItemType", { category_id: category.id, name_fr: type.name_fr, tracking_mode: "unit", consumable: false, uom: "pc", replacement_value_tnd: 120, repair_cost_tnd: 30, buffer_days_before: 0, buffer_days_after: 0 })).id;
+const newUnit = async (grade) => ({ code: ok(await act(manager, "receive", type.id, 1, grade)).codes[0] });
+const move = async (unit, kind, more = {}) => ok(await act(manager, "move", randomUUID(), unit.code, kind, more));
 const [counted, absent, broken, lost, spare] = await Promise.all(["A", "A", "D", "A", "A"].map(newUnit));
-await Promise.all([move(counted, "put_away", slot), move(absent, "put_away", slot), move(lost, "put_away", slot).then(() => {}), move(spare, "put_away", slot)]);
-const client = ok(await db.from("client").insert({ name: `E2E écran ${tag}`, rank: "gold" }).select("id").single());
-const event = ok(await db.from("event").insert({ client_id: client.id, name: `E2E écran ${tag}`, out_date: "2025-01-10", event_date: "2025-01-11", return_date: "2025-01-12" }).select("id, code").single());
-ok(await db.from("reservation_line").insert({ event_id: event.id, item_type_id: type.id, quantity: 1 }));
-await move(lost, "pick", dispatchZone, { event_id: event.id });
-await move(lost, "dispatch", eventsPlace, { event_id: event.id });
-const open = ok(await db.from("event").insert({ client_id: client.id, name: `E2E kit ${tag}`, out_date: "2031-01-10", event_date: "2031-01-11", return_date: "2031-01-12" }).select("id, code").single());
-const status = async (u) => ok(await db.from("unit").select("status, grade").eq("id", u.id).single());
+await Promise.all([counted, absent, lost, spare].map((u) => move(u, "put_away", { slot: slot.code })));
+const newEvent = async (name, year) => {
+  const at = await redirectOf(manager, "createEvent", form({ locale: "fr", client: `E2E écran ${tag}`, clientType: "particulier", rank: "gold", name, out: `${year}-01-10`, date: `${year}-01-11`, return: `${year}-01-12` }));
+  return (await sql`select id, code from event where code = ${at.split("/").pop()}`)[0];
+};
+const event = await newEvent(`E2E écran ${tag}`, 2025);
+ok(await act(manager, "setLine", event.id, type.id, 1));
+await move(lost, "pick", { event: event.code });
+await move(lost, "dispatch");
+const open = await newEvent(`E2E kit ${tag}`, 2031);
+const status = async (u) => (await sql`select status, grade from unit where code = ${u.code}`)[0];
 
 const browser = await chromium.launch({ channel: "msedge" });
 const signIn = async (role, viewport) => {
@@ -55,7 +41,7 @@ const signIn = async (role, viewport) => {
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   page.on("dialog", (d) => d.accept());
-  const [email, password] = account(role);
+  const { email, password } = accounts[role];
   await page.goto(`${APP}/fr/login`);
   await page.fill("input[name=email]", email);
   await page.fill("input[name=password]", password);
@@ -115,7 +101,7 @@ await Promise.all([
       await until("unit missing", async () => (await status(absent)).status === "missing");
       await row.getByRole("button", { name: fr.exceptions.writeOff }).click();
       await until("unit written off", async () => (await status(absent)).status === "written_off");
-      const left = ok(await db.from("scan_exception").select("id").eq("unit_code", absent.code).is("resolved_at", null));
+      const left = await sql`select id from scan_exception where unit_code = ${absent.code} and resolved_at is null`;
       assert.equal(left.length, 0, "the count exception should be settled");
     });
     await step(desk, "REPORT an overdue unit declared missing is charged to its event", async () => {
@@ -164,7 +150,7 @@ await Promise.all([
       await kit.selectOption({ label: await kit.locator("option", { hasText: `Kit ${tag}` }).textContent() });
       await desk2.fill("input[name=times]", "3");
       await desk2.getByRole("button", { name: fr.event.kitAdd, exact: true }).last().click();
-      await until("6 reserved", async () => ok(await db.from("reservation_line").select("quantity").eq("event_id", open.id))[0]?.quantity === 6);
+      await until("6 reserved", async () => (await sql`select quantity from reservation_line where event_id = ${open.id}`)[0]?.quantity === 6);
       await desk2.getByText(fr.event.kitDone).waitFor();
       if (shots) await desk2.screenshot({ path: `${shots}/event.png`, fullPage: true });
       await desk2.goto(`${APP}/fr/kits`);
@@ -178,8 +164,8 @@ await Promise.all([
       const before = Number(await field.inputValue());
       await field.fill(String(before + 1));
       await field.press("Enter");
-      await until("capacity saved", async () => ok(await db.from("location").select("capacity").eq("id", slot.id).single()).capacity === before + 1);
-      ok(await db.from("location").update({ capacity: before }).eq("id", slot.id));
+      await until("capacity saved", async () => (await sql`select capacity from location where id = ${slot.id}`)[0].capacity === before + 1);
+      ok(await act(manager, "setCapacity", form({ location: slot.id, capacity: String(before) })));
       if (shots) await desk2.screenshot({ path: `${shots}/locations.png` });
       await desk2.goto(`${APP}/fr/labels?codes=${slot.code}`);
       await desk2.getByText(slot.code, { exact: true }).waitFor();
@@ -200,18 +186,18 @@ await step(phone, "PHOTO an inspection photo is uploaded and opens on the unit p
   await desk.goto(`${APP}/fr/units/${unit.code}`);
   const photo = desk.getByRole("img", { name: fr.unit.photoInspection }).first();
   await photo.scrollIntoViewIfNeeded();
-  await until("photo loaded", () => photo.evaluate((i) => i.src.includes("/sign/inspections/") && i.naturalWidth > 0));
+  await until("photo loaded", () => photo.evaluate((i) => i.src.includes("/api/files/inspections/") && i.naturalWidth > 0));
   if (shots) await desk.screenshot({ path: `${shots}/photo.png` });
 });
 await step(phone, "CONSUME metres leave a roll", async () => {
-  const [roll] = ok(await db.from("unit").select("id, code, remaining_length_m").gt("remaining_length_m", 1).in("status", ["available", "in_inspection"]).limit(1));
+  const left = async (code) => (await sql`select remaining_length_cm cm from unit where code = ${code}`)[0].cm;
+  const [roll] = await sql`select code, remaining_length_cm cm from unit where remaining_length_cm > 100 and status in ('available', 'in_inspection') limit 1`;
   await phone.goto(`${APP}/fr/w/consume?code=${roll.code}`);
   await phone.fill("input[name=metres]", "0.01");
   if (shots) await phone.screenshot({ path: `${shots}/consume.png` });
   await phone.getByRole("button", { name: fr.worker.consume.save, exact: true }).click();
   await phone.getByText(fr.worker.consume.done).waitFor();
-  const now = ok(await db.from("unit").select("remaining_length_m").eq("id", roll.id).single()).remaining_length_m;
-  assert.ok(Math.abs(roll.remaining_length_m - now - 0.01) < 1e-6, `${roll.remaining_length_m} → ${now}`);
+  assert.equal(await left(roll.code), roll.cm - 1);
 });
 
 // Every new or changed page, every language, desktop and phone.
@@ -245,7 +231,5 @@ await Promise.all([
 ]);
 await browser.close();
 // The events and the item type leave the working lists; units and movements are append-only.
-await Promise.all([
-  db.from("event").update({ status: "cancelled" }).in("id", [event.id, open.id]),
-  db.from("item_type").update({ archived: true }).eq("id", type.id),
-]);
+await sql`update event set status = 'cancelled' where id in ${[event.id, open.id]}`;
+await sql`update item_type set archived = 1 where id = ${type.id}`;

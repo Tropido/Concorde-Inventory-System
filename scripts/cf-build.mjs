@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 
-const envFiles = readdirSync(".").filter((f) => f.startsWith(".env") && f !== ".env.example");
+const envFiles = readdirSync(".").filter((f) => f.startsWith(".env"));
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
 const refused = envFiles.length
   ? `${envFiles.join(", ")} would be copied into the Worker. Build in a clean worktree.`

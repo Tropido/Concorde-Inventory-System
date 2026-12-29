@@ -21,7 +21,7 @@ create table user (
   image text,
   createdAt text not null,
   updatedAt text not null,
-  banned_until text -- carried over from Supabase Auth: no sign-in before this time
+  banned_until text -- carried over from the old login: no sign-in before this time
 ) strict;
 
 create table session (

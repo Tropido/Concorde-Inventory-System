@@ -3,16 +3,17 @@
 // with their QR labels. Show a picture on a screen (or print it), scan the QR from the cut wizard,
 // photograph the picture, align its corners and mark the damage where you see it.
 //
-// Usage: node --env-file=.env.local scripts/test-pieces.mjs   (signs in as the admin demo account)
+// Usage: node scripts/test-pieces.mjs --allow-staging-write   (on the test Worker, as the admin demo account)
 // Creates the pieces once (codes kept in guides/test-pieces/pieces.json); later runs only redraw.
 // Units are never deleted: run it on a test database only.
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright";
 import QRCode from "qrcode";
+import { APP, act, asRole, interlock, ok, sql } from "./worker.mjs";
 
 const OUT = "guides/test-pieces";
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+interlock();
 mkdirSync(OUT, { recursive: true });
 
 /* ---------------------------------------------------------------- catalogue and pieces */
@@ -66,44 +67,22 @@ const PIECES = [
 ];
 
 async function createPieces(made, save) {
-  const accounts = Object.fromEntries(
-    [...readFileSync("guides/accounts.local.md", "utf8").matchAll(/^\| (\w+) \| [^|]+ \| (\S+) \| `([^`]+)` \|$/gm)].map((m) => [m[1], { email: m[2], password: m[3] }]),
-  );
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } });
-  const { error: authError } = await db.auth.signInWithPassword(accounts.admin);
-  if (authError) throw authError;
-  const must = ({ data, error }) => {
-    if (error) throw error;
-    return data;
-  };
-
-  const cats = Object.fromEntries(must(await db.from("item_category").select("id, code_prefix")).map((c) => [c.code_prefix, c.id]));
-  const existing = Object.fromEntries(must(await db.from("item_type").select("id, name_fr")).map((x) => [x.name_fr, x.id]));
+  const [admin, cats, known] = await Promise.all([asRole("admin"), sql`select id, code_prefix from item_category`, sql`select id, name_fr from item_type`]);
+  const existing = Object.fromEntries(known.map((x) => [x.name_fr, x.id]));
+  const material = { tracking_mode: "material", consumable: false, uom: "pc", repair_cost_tnd: 0, buffer_days_before: 0, buffer_days_after: 0 };
   for (const x of TYPES) {
     if (existing[x.name_fr]) continue;
-    const row = must(
-      await db
-        .from("item_type")
-        .insert({ category_id: cats[x.cat], name_fr: x.name_fr, name_ar: x.name_ar, tracking_mode: "material", length_mm: x.l, width_mm: x.w, thickness_mm: x.t, uom: "pc", replacement_value_tnd: x.value })
-        .select("id")
-        .single(),
-    );
-    existing[x.name_fr] = row.id;
+    const category_id = cats.find((c) => c.code_prefix === x.cat).id;
+    existing[x.name_fr] = ok(await act(admin, "createItemType", { ...material, category_id, name_fr: x.name_fr, name_ar: x.name_ar, length_mm: x.l, width_mm: x.w, thickness_mm: x.t, replacement_value_tnd: x.value })).id;
     console.log("type", x.name_fr);
   }
-  const places = Object.fromEntries(must(await db.from("location").select("id, code").in("code", ["LOC-WORKSHOP", "LOC-RECEPTION"])).map((l) => [l.code, l.id]));
   for (const p of PIECES) {
     if (made[p.key]) continue;
-    const row = must(
-      await db
-        .from("unit")
-        .insert({ item_type_id: existing[p.type], length_mm: p.l, width_mm: p.w, thickness_mm: p.t, grade: p.grade, location_id: places[p.grade === "A" ? "LOC-RECEPTION" : "LOC-WORKSHOP"] })
-        .select("code")
-        .single(),
-    );
-    made[p.key] = row.code;
+    // Received at the size of its item type; the damaged ones then go to the workshop.
+    [made[p.key]] = ok(await act(admin, "receive", existing[p.type], 1, p.grade)).codes;
     save(made); // at once: units cannot be deleted, so a rerun after a failure must not create them twice
-    console.log("piece", row.code, p.type);
+    if (p.grade !== "A") ok(await act(admin, "move", randomUUID(), made[p.key], "workshop"));
+    console.log("piece", made[p.key], p.type);
   }
   return made;
 }
@@ -200,7 +179,7 @@ async function render(made) {
   const cards = [];
   for (const p of PIECES.filter((x) => !x.auto)) {
     const code = made[p.key];
-    const qr = await QRCode.toString(`${APP_URL}/i/${code}`, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+    const qr = await QRCode.toString(`${APP}/i/${code}`, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
     cards.push(`<section><header><div class="qr">${qr}</div><div><div class="code">${code}</div><h2>${p.type}</h2><p>${p.l} × ${p.w} × ${p.t} mm · note ${p.grade}</p><p>${p.story}</p></div></header>
       <div class="pics"><figure><img src="${p.key}-photo.jpg" alt=""><figcaption>Photo à prendre avec l’iPhone (placer les 4 coins)</figcaption></figure><figure><img src="${p.key}-plat.jpg" alt=""><figcaption>Vue à plat, à l’échelle</figcaption></figure></div></section>`);
   }

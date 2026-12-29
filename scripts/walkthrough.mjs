@@ -1,15 +1,16 @@
 // Drives the running app through one whole event with each role, taking the screenshots and
 // screen recordings used by the guides. Also the end-to-end check: any failed step exits 1.
-// Usage: node --env-file=.env.local scripts/walkthrough.mjs [baseUrl]   (needs guides/accounts.local.md)
+// Usage: node scripts/walkthrough.mjs --allow-staging-write   (on the test Worker; needs guides/accounts.local.md)
 // Browser: the installed Microsoft Edge by default (no Playwright download). PLAYWRIGHT_CHANNEL=chromium
 // uses Playwright's own Chromium instead, after `npx playwright install chromium`.
 // VIDEO=1 also records the screen videos for the overview film (needs Playwright's ffmpeg:
 // `npx playwright install ffmpeg`); without it only the screenshots are taken.
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { createClient } from "@supabase/supabase-js";
+import { APP, accounts, interlock, sql } from "./worker.mjs";
 
-const BASE = process.argv[2] ?? "http://localhost:3123";
+interlock();
+const BASE = APP;
 const OUT = "guides/shots";
 const VID = "guides/video-raw";
 const VIDEO = process.env.VIDEO === "1";
@@ -17,15 +18,9 @@ rmSync(OUT, { recursive: true, force: true });
 if (VIDEO) rmSync(VID, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
-const accounts = Object.fromEntries(
-  [...readFileSync("guides/accounts.local.md", "utf8").matchAll(/^\| (\w+) \| [^|]+ \| (\S+) \| `([^`]+)` \|$/gm)].map((m) => [m[1], { email: m[2], password: m[3] }]),
-);
-const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 const failures = [];
 const today = (n = 0) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 
-// Demo accounts from earlier runs go first, so the admin step always creates a fresh one.
-for (const u of (await db.from("app_user").select("id").eq("full_name", "Walid Ben Amor")).data ?? []) await db.auth.admin.deleteUser(u.id);
 
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || "msedge" });
 const DESKTOP = { width: 1440, height: 900 };
@@ -80,12 +75,10 @@ async function as(role, viewport, name, steps) {
 }
 
 // Units for the story: four good chairs and one mirror that will come back cracked.
-const { data: chairType } = await db.from("item_type").select("id").eq("name_fr", "Chaise Napoléon dorée").single();
-const { data: mirrorType } = await db.from("item_type").select("id").eq("name_fr", "Miroir biseauté 120×80").single();
-const pickable = (type, n) => db.from("unit").select("code").eq("item_type_id", type).eq("status", "available").eq("grade_provisional", false).lte("grade", "B").order("code").limit(n);
-const chairs = (await pickable(chairType.id, 4)).data.map((u) => u.code);
-// A full-size mirror: offcuts of earlier cuts keep the same item type with a smaller size.
-const mirror = (await pickable(mirrorType.id, 1).or("length_mm.is.null,length_mm.eq.1200")).data[0].code;
+const pickable = async (name, n) =>
+  (await sql`select u.code from unit u join item_type t on t.id = u.item_type_id where t.name_fr = ${name} and u.status = 'available' and u.grade_provisional = 0 and u.grade <= 'B'
+    and (u.length_mm is null or u.length_mm = t.length_mm) order by u.code limit ${n}`).map((u) => u.code); // full-size mirrors only: offcuts keep the item type
+const [chairs, [mirror]] = await Promise.all([pickable("Chaise Napoléon dorée", 4), pickable("Miroir biseauté 120×80", 1)]);
 const units = [...chairs, mirror];
 const badChair = chairs[3];
 console.log("units", units.join(" "));

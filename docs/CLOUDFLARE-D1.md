@@ -47,32 +47,8 @@ STOP after 8: `concorde-inventory` is not deployed without Yassine's go.
 - Supabase's default privileges give `anon` and `authenticated` every table right on all tables made after the first
   migration, so the column lists written in those migrations never limited anything; only RLS did. The new code
   keeps the column lists the migrations intended (stricter).
-- 65 policies on Staging (58 public, 7 storage). No stored value points to supabase.co. All hashes are bcrypt `$2a$10# Moving to Cloudflare: D1, R2, Better Auth, Workers
-
-Working file of the branch `cloudflare/d1`. A new session reads this first and goes on from the first
-open item. An item is ticked only after its check was run.
-
-Folders: this worktree `C:\Users\Yassine\cf\inventory-d1`; the env files stay in the original folder;
-backups in `C:\Users\Yassine\cf\backups\inventory\<staging|production>` (personal data: never in Git,
-never uploaded, never printed). Node: `C:\Users\Yassine\AppData\Roaming\fnm\node-versions\v26.15.0\installation`.
-
-Limits that hold for every phase: Supabase is read-only, Vercel, DNS, `main`, the feature branches and
-the Worker `concorde-inventory-staging` are not touched, no `.env` file in this folder.
-
-## Phases
-
-- [x] 0. Worktree, packages, starting point (typecheck clean, 66 of 66 tests, 2026-12-29)
-- [x] 1. Export both projects (2026-12-29); live schema compared with the migration files
-- [ ] 2. D1 schema; databases and test bucket; Staging imported and IDENTICAL
-- [x] 3. Logic, login, permissions, with old-behaviour tests: 588 actions and rights and 344 reads agree with the old database, 14 concurrency tests, 6 login tests, policy map 65 of 65 (2026-12-29)
-- [ ] 4. Supabase calls replaced and packages removed; docs; service worker check
-- [ ] 5. Workers configuration and build
-- [ ] 6. Leak check, test Worker deployed
-- [ ] 7. Tests on the deployed address
-- [ ] 8. Production data copied and proven
+- 65 policies on Staging (58 public, 7 storage). No stored value points to supabase.co. All hashes are bcrypt `$2a$10`.
 - Production has 10 accounts, 3 of them banned, deleted or unconfirmed in Supabase Auth: they must stay locked out.
-- Production has only the first five migrations (20261215120000 is missing too, and with it the bucket product-images),
-  so phase 8 starts from five and applies 20261215120000 and the four 20261224*.
 
 ### How the server code works (`lib/server`)
 

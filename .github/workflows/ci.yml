@@ -24,9 +24,7 @@ jobs:
       - run: npm test
       - name: Production build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder-publishable-key
-          NEXT_PUBLIC_APP_URL: https://concorde-inventory-system.vercel.app
+          NEXT_PUBLIC_APP_URL: https://concorde-inventory-d1.yassinebahri-business.workers.dev
         run: npm run build
 
   rust:

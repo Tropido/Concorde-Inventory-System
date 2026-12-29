@@ -1,0 +1,4 @@
+# npm run dev: copy to .dev.vars (git-ignored). Any 32 characters or more.
+BETTER_AUTH_SECRET=
+# Optional: one-tap test accounts on the login page, email:password,email:password
+DEMO_LOGINS=
