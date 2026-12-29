@@ -18,7 +18,7 @@
     "db:seed": "node --env-file=.env.local scripts/db.mjs db push --include-seed --yes",
     "db:query": "node --env-file=.env.local scripts/db.mjs db query",
     "user:create": "node --env-file=.env.local scripts/create-user.mjs",
-    "db:types": "node --env-file=.env.local scripts/db.mjs gen types typescript --schema public > lib/supabase/database.types.ts"
+    "db:types": "node scripts/db-types.mjs"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.21.2",

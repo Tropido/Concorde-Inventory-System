@@ -6,6 +6,8 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "concorde-inventory" }],
   "images": { "binding": "IMAGES" },
+  "d1_databases": [{ "binding": "DB", "database_name": "concorde-inventory", "database_id": "e6a8d026-fd1c-4951-9290-77846d9d69c2", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "concorde-system-inventory" }],
   "vars": { "APP_ENV": "production" },
   "observability": { "enabled": true }
 }

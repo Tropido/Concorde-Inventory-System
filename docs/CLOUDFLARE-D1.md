@@ -14,7 +14,7 @@ the Worker `concorde-inventory-staging` are not touched, no `.env` file in this 
 
 - [x] 0. Worktree, packages, starting point (typecheck clean, 66 of 66 tests, 2026-12-29)
 - [x] 1. Export both projects (2026-12-29); live schema compared with the migration files
-- [ ] 2. D1 schema; databases and test bucket; Staging imported and IDENTICAL
+- [x] 2. D1 schema; databases and test bucket; Staging imported: IDENTICAL, 23 source tables, 24,002 rows, 293,372 fields, 2 files; all totals same (2026-12-29)
 - [ ] 3. Logic, login, permissions, with old-behaviour tests
 - [ ] 4. Supabase calls replaced and packages removed; docs; service worker check
 - [ ] 5. Workers configuration and build
@@ -25,6 +25,18 @@ the Worker `concorde-inventory-staging` are not touched, no `.env` file in this 
 STOP after 8: `concorde-inventory` is not deployed without Yassine's go.
 
 ## Decisions
+
+- Timestamps always carry six decimals and end in Z, so text order is time order. Decimals are integers in columns
+  renamed after their unit; `lib/server/units.ts` holds the list. The audit log keeps the old names and decimals.
+- `migrations/0001_schema.sql` keeps one column per line: `npm run db:types` generates `lib/server/schema.ts` from it.
+- Supabase logins: `user` + `account` rows with the same id; `banned_until` is carried over (3 Production accounts).
+  Only "confirmed or not" is kept of email_confirmed_at. MFA and other providers: none in either project.
+- The D1 import file holds personal data: written inside the backup folder and removed at once.
+- `verify` was tested by changing a copy of the backup: grade, password, one microsecond, one millime, a missing
+  audit row and a file hash are each reported.
+- D1 runs one export at a time, so `verify` and `sums` read the tables in pages instead.
+- No page searches text on the server, so there is no normalised search column. Name lists are sorted in code (French order).
+- No label print job or file has a public bucket: all three old buckets are private, so every file needs a staff login.
 
 ## Findings
 

@@ -1,11 +1,13 @@
 {
-  "name": "concorde-inventory-staging",
+  "name": "concorde-inventory-d1",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "concorde-inventory-staging" }],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "concorde-inventory-d1" }],
   "images": { "binding": "IMAGES" },
+  "d1_databases": [{ "binding": "DB", "database_name": "concorde-inventory-test", "database_id": "103f798f-c7f5-4382-9010-cbf265ed0df4", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "concorde-inventory-test-files" }],
   "vars": { "APP_ENV": "staging" },
   "observability": { "enabled": true }
 }
