@@ -16,7 +16,7 @@ export type ReviewRow = {
   from: Grade;
   to: Grade;
   tags: Tag[];
-  photos: (string | null)[]; // signed URL, or null when the file is missing
+  photos: (string | null)[]; // address, or null when the file is missing
   cost: number;
   by: string;
   event: string | null;

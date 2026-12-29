@@ -12,7 +12,7 @@ export const wrangler = (args) =>
     const child = execFile(process.execPath, [CLI, ...args], { maxBuffer: 1 << 28, timeout: 300_000, encoding: "buffer", env: { ...process.env, CI: "1", NO_COLOR: "1" } }, (err, out, errOut) => {
       if (!err) return resolve(out);
       // The failed statement may hold personal data: keep only wrangler's error line, without quoted text.
-      const line = `${out}\n${errOut}`.split("\n").find((l) => /error|✘/i.test(l)) ?? err.code ?? "";
+      const line = `${out}\n${errOut}`.split("\n").find((l) => /✘|"text"|error(?!": \{)/i.test(l)) ?? err.code ?? "";
       reject(new Error(`wrangler ${args.slice(0, 3).join(" ")}: ${String(line).replace(/'[^']*'/g, "'…'").slice(0, 300)}`));
     });
     child.stdin.end();

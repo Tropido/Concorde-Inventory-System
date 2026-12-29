@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "@/i18n/routing";
 import { OfflineBanner, btn } from "@/components/ui";
+import { filesOf } from "@/lib/drain";
 import { PAGES_CACHE, clearRefused, queueState, setUser, sync } from "@/lib/offline";
 
 const online = {
@@ -76,7 +77,7 @@ export function SavePages({ events }: { events: string[] }) {
         const url = `/${locale}/w${p}`;
         const page = await fetch(url);
         if (!page.ok || page.redirected) return; // signed out meanwhile
-        (await page.clone().text()).match(/static\/(?:chunks|css|media)\/[^"'\\\s)]+/g)?.forEach((f) => files.add(f));
+        filesOf(await page.clone().text()).forEach((f) => files.add(f));
         await cache.put(url, page);
       }
       // Fetched through the service worker, which keeps a copy.

@@ -13,3 +13,7 @@ export async function drain<T>(queue: T[], send: (x: T) => Promise<"saved" | "re
   }
   return refused;
 }
+
+/** The app files a page loads. Its data arrives in pieces that may split a file name, so they are joined first. */
+export const filesOf = (html: string) =>
+  html.replace(/"\]\)<\/script><script[^>]*>self\.__next_f\.push\(\[1,"/g, "").match(/static\/(?:chunks|css|media)\/[^"'\\\s)]+\.\w+/g) ?? [];

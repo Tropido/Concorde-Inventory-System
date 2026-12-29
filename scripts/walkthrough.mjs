@@ -129,9 +129,10 @@ await as("manager", DESKTOP, "manager", async ({ page, go, say, shot, step }) =>
   });
   await step("catalog receive", async () => {
     await go("/fr/catalog");
-    await page.selectOption('select[name="type"]', { label: "Tabouret haut noir" });
-    await page.fill('input[name="qty"]', "2");
-    await page.getByRole("button", { name: "Réceptionner" }).click();
+    await page.getByRole("button", { name: /^Réceptionner · Tabouret haut noir/ }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator('input[type="number"]').fill("2");
+    await dialog.getByRole("button", { name: "Réceptionner", exact: true }).click();
     await page.getByRole("link", { name: "Imprimer les étiquettes" }).waitFor();
     await say("Catalogue : réceptionner des unités crée leurs codes et leurs étiquettes");
     await shot("m-catalog");
@@ -195,9 +196,8 @@ await as("worker", PHONE, "worker", async ({ page, go, say, shot, step, scan }) 
     await shot("w-return");
   });
   await step("inspect", async () => {
-    for (let i = 0; i < units.length; i++) {
-      await go("/fr/w/inspect");
-      const code = (await page.locator(".code").first().textContent()).trim();
+    for (const [i, code] of units.entries()) {
+      await go(`/fr/w/inspect?code=${code}`); // other tests leave units in the queue
       if (code !== badChair && code !== mirror) {
         if (i === 0) await say("Inspection : un seul geste quand rien n’a changé");
         if (i === 0) await shot("w-inspect");
@@ -302,7 +302,7 @@ await as("admin", DESKTOP, "admin", async ({ page, go, say, shot, step }) => {
     await page.getByRole("button", { name: "Créer le compte" }).click();
     await page.getByText("Compte créé.").waitFor();
     await say("Un compte désactivé ne peut plus se connecter ; rien n’est supprimé");
-    await page.locator("tr", { hasText: "Walid Ben Amor" }).first().getByRole("button", { name: "Désactiver" }).click();
+    await page.locator("tr", { hasText: "Walid Ben Amor" }).getByRole("button", { name: "Désactiver" }).first().click(); // earlier runs left inactive ones
     await page.getByText("Enregistré.").waitFor();
     await shot("a-users-done");
   });

@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { config, query } from "./migrate/d1.mjs";
 
 export const APP = process.env.APP_URL ?? "https://concorde-inventory-d1.yassinebahri-business.workers.dev";
-/** For a script that writes: the test Worker only, and only when asked. */
+/** For a script that writes: the test Worker, or the same build on this PC with the remote test database, and only when asked. */
 export function interlock() {
-  if (process.argv.includes("--allow-staging-write") && new URL(APP).hostname.startsWith("concorde-inventory-d1.")) return;
+  if (process.argv.includes("--allow-staging-write") && /^(concorde-inventory-d1\.|localhost$)/.test(new URL(APP).hostname)) return;
   console.error("REFUSED: writes test data. Test Worker only (APP_URL), with --allow-staging-write.");
   process.exit(2);
 }
